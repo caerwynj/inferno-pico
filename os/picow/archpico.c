@@ -145,6 +145,7 @@ clockintr(long alarmid, void *user_data)
 void
 timerset(uvlong next)
 {
+	return;
 	add_alarm_in_us(next, clockintr, 0, 1);
 }
 

@@ -36,6 +36,10 @@ int main() {
 	screenputs = 0;
 	printf("Hello, inferno!\n");
 	
+	for (n=0; n<20; n++) {
+		print("Hello, inferno!\n");
+		sleep_ms(1000);
+	}
 	conf.nmach = 1;
 
 	printf("stack %x  pc  %x  main  %x\n", &n, getcallerpc(main), main);
@@ -54,7 +58,7 @@ int main() {
 			conf.ialloc, conf.nproc);
 	poolinit();
 	poolsizeinit();
-	uartconsinit();
+	//uartconsinit();
 	//screeninit();
 	//trapinit();
 	timersinit();

@@ -1,0 +1,14 @@
+<../../mkconfig
+
+TARG=hello_usb
+
+HFILES=
+
+LIBS=
+
+OFILES=hello_usb.$O
+
+<../../mkone
+
+hello.uf2: o.out
+	elf2uf2 o.out hello.uf2

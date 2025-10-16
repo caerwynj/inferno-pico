@@ -1,0 +1,6 @@
+<../mkconfig
+
+PICOROOT=$HOME/libpico
+install:
+	cp $PICOROOT/lib/libpico.a $ROOT/Pico/arm/lib/libpico.a
+

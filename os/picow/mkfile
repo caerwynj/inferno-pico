@@ -37,11 +37,11 @@ default:V: i$CONF.uf2
 
 i$CONF: $OBJ $CONF.c $CONF.root.h $LIBNAMES
 	$CC $CFLAGS -DKERNDATE=$KERNDATE $CONF.c
-	$LD $LDFLAGS -o $target $OBJ $CONF.$O $LIBFILES  bs2_default_padded_checksummed.S 
+	$LD $LDFLAGS -o $target $OBJ $CONF.$O $LIBFILES $PICOSDK bs2_default_padded_checksummed.S 
 
 i$CONF.uf2: i$CONF
 	cp i$CONF i$CONF.elf
-	strip i$CONF.elf
+	#strip i$CONF.elf
 	elf2uf2 i$CONF.elf i$CONF.uf2
 
 <../port/portmkfile

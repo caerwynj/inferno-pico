@@ -8,23 +8,23 @@ dev
 	srv
 	dup
 	uart
-	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux
+#	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux
 	gpio
 
 ip
 #	il
-	tcp
-	udp
+#	tcp
+#	udp
 #	rudp
 #	igmp
-	ipifc
-	icmp
-	icmp6
+#	ipifc
+#	icmp
+#	icmp6
 #	ipmux
 
 link
 	archpico
-	ethermedium
+#	ethermedium
 
 misc
 	dump
@@ -35,7 +35,7 @@ lib
 #	sec
 	math
 	kern
-	pico
+#	pico
 
 mod
 	math
@@ -133,8 +133,8 @@ root
 	/dis/time.dis
 	/dis/tr.dis
 	/dis/env.dis
-	/dis/blink.dis
-	/dis/morse.dis
+#	/dis/blink.dis
+#	/dis/morse.dis
 
 	/dis/lib/readdir.dis
 	/dis/lib/workdir.dis

@@ -82,12 +82,8 @@ extern unsigned char root51code[] __attribute__ ((section(".flashdata")))  ;
 extern int root51len __attribute__ ((section(".flashdata"))) ;
 extern unsigned char root52code[] __attribute__ ((section(".flashdata")))  ;
 extern int root52len __attribute__ ((section(".flashdata"))) ;
-extern unsigned char root53code[] __attribute__ ((section(".flashdata")))  ;
-extern int root53len __attribute__ ((section(".flashdata"))) ;
-extern unsigned char root54code[] __attribute__ ((section(".flashdata")))  ;
-extern int root54len __attribute__ ((section(".flashdata"))) ;
-int rootmaxq = 55;
-Dirtab roottab[55] __attribute__ ((section(".flashdata"))) = {
+int rootmaxq = 53;
+Dirtab roottab[53] __attribute__ ((section(".flashdata"))) = {
 	"",	{0, 0, QTDIR},	 0,	0555,
 	"chan",	{1, 0, QTDIR},	 0,	0555,
 	"dev",	{2, 0, QTDIR},	 0,	0555,
@@ -124,39 +120,37 @@ Dirtab roottab[55] __attribute__ ((section(".flashdata"))) = {
 	"time.dis",	{33, 0, QTFILE},	 0,	0444,
 	"tr.dis",	{34, 0, QTFILE},	 0,	0444,
 	"env.dis",	{35, 0, QTFILE},	 0,	0444,
-	"blink.dis",	{36, 0, QTFILE},	 0,	0444,
-	"morse.dis",	{37, 0, QTFILE},	 0,	0444,
-	"fibonacci.dis",	{38, 0, QTFILE},	 0,	0444,
-	"crackerbarrel.dis",	{39, 0, QTFILE},	 0,	0444,
-	"genprimes.dis",	{40, 0, QTFILE},	 0,	0444,
-	"primes.dis",	{41, 0, QTFILE},	 0,	0444,
-	"sh.dis",	{42, 0, QTFILE},	 0,	0444,
-	"broke.dis",	{43, 0, QTFILE},	 0,	0444,
-	"rm.dis",	{44, 0, QTFILE},	 0,	0444,
-	"readdir.dis",	{45, 0, QTFILE},	 0,	0444,
-	"workdir.dis",	{46, 0, QTFILE},	 0,	0444,
-	"daytime.dis",	{47, 0, QTFILE},	 0,	0444,
-	"bufio.dis",	{48, 0, QTFILE},	 0,	0444,
-	"string.dis",	{49, 0, QTFILE},	 0,	0444,
-	"arg.dis",	{50, 0, QTFILE},	 0,	0444,
-	"env.dis",	{51, 0, QTFILE},	 0,	0444,
-	"regex.dis",	{52, 0, QTFILE},	 0,	0444,
-	"debug.dis",	{53, 0, QTFILE},	 0,	0444,
-	"crc.dis",	{54, 0, QTFILE},	 0,	0444,
+	"fibonacci.dis",	{36, 0, QTFILE},	 0,	0444,
+	"crackerbarrel.dis",	{37, 0, QTFILE},	 0,	0444,
+	"genprimes.dis",	{38, 0, QTFILE},	 0,	0444,
+	"primes.dis",	{39, 0, QTFILE},	 0,	0444,
+	"sh.dis",	{40, 0, QTFILE},	 0,	0444,
+	"broke.dis",	{41, 0, QTFILE},	 0,	0444,
+	"rm.dis",	{42, 0, QTFILE},	 0,	0444,
+	"readdir.dis",	{43, 0, QTFILE},	 0,	0444,
+	"workdir.dis",	{44, 0, QTFILE},	 0,	0444,
+	"daytime.dis",	{45, 0, QTFILE},	 0,	0444,
+	"bufio.dis",	{46, 0, QTFILE},	 0,	0444,
+	"string.dis",	{47, 0, QTFILE},	 0,	0444,
+	"arg.dis",	{48, 0, QTFILE},	 0,	0444,
+	"env.dis",	{49, 0, QTFILE},	 0,	0444,
+	"regex.dis",	{50, 0, QTFILE},	 0,	0444,
+	"debug.dis",	{51, 0, QTFILE},	 0,	0444,
+	"crc.dis",	{52, 0, QTFILE},	 0,	0444,
 };
-Rootdata rootdata[55] __attribute__ ((section(".flashdata"))) = {
+Rootdata rootdata[53] __attribute__ ((section(".flashdata"))) = {
 	0,	 &roottab[1],	 8,	nil,
 	0,	 nil,	 0,	 nil,
 	0,	 nil,	 0,	 nil,
-	0,	 &roottab[9],	 29,	nil,
+	0,	 &roottab[9],	 27,	nil,
 	0,	 nil,	 0,	 nil,
 	0,	 nil,	 0,	 nil,
 	0,	 nil,	 0,	 nil,
 	0,	 nil,	 0,	 nil,
 	0,	 root11code,	 0,	 &root11len,
-	3,	 &roottab[38],	 4,	nil,
-	3,	 &roottab[42],	 3,	nil,
-	3,	 &roottab[45],	 10,	nil,
+	3,	 &roottab[36],	 4,	nil,
+	3,	 &roottab[40],	 3,	nil,
+	3,	 &roottab[43],	 10,	nil,
 	3,	 root15code,	 0,	 &root15len,
 	3,	 root16code,	 0,	 &root16len,
 	3,	 root17code,	 0,	 &root17len,
@@ -181,8 +175,6 @@ Rootdata rootdata[55] __attribute__ ((section(".flashdata"))) = {
 	3,	 root40code,	 0,	 &root40len,
 	3,	 root41code,	 0,	 &root41len,
 	3,	 root42code,	 0,	 &root42len,
-	3,	 root43code,	 0,	 &root43len,
-	3,	 root44code,	 0,	 &root44len,
 	9,	 root26code,	 0,	 &root26len,
 	9,	 root27code,	 0,	 &root27len,
 	9,	 root28code,	 0,	 &root28len,
@@ -190,6 +182,8 @@ Rootdata rootdata[55] __attribute__ ((section(".flashdata"))) = {
 	10,	 root12code,	 0,	 &root12len,
 	10,	 root13code,	 0,	 &root13len,
 	10,	 root14code,	 0,	 &root14len,
+	11,	 root43code,	 0,	 &root43len,
+	11,	 root44code,	 0,	 &root44len,
 	11,	 root45code,	 0,	 &root45len,
 	11,	 root46code,	 0,	 &root46len,
 	11,	 root47code,	 0,	 &root47len,
@@ -198,6 +192,4 @@ Rootdata rootdata[55] __attribute__ ((section(".flashdata"))) = {
 	11,	 root50code,	 0,	 &root50len,
 	11,	 root51code,	 0,	 &root51len,
 	11,	 root52code,	 0,	 &root52len,
-	11,	 root53code,	 0,	 &root53len,
-	11,	 root54code,	 0,	 &root54len,
 };

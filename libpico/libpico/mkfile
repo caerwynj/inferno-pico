@@ -1,0 +1,102 @@
+<../mkconfig
+
+HFILES=
+
+
+OFILES=\
+	binary_info.$O\
+	bit_ops_aeabi.$O\
+	bootrom.$O\
+	claim.$O\
+	clocks.$O\
+	critical_section.$O\
+	crt0.$O\
+	datetime.$O\
+	divider.$O\
+	double_aeabi.$O\
+	double_init_rom.$O\
+	double_math.$O\
+	double_v1_rom_shim.$O\
+	flash.$O\
+	float_aeabi.$O\
+	float_init_rom.$O\
+	float_math.$O\
+	float_v1_rom_shim.$O\
+	gpio.$O\
+	hardware_divider.$O\
+	irq.$O\
+	irq_handler_chain.$O\
+	lock_core.$O\
+	mem_ops_aeabi.$O\
+	mutex.$O\
+#	new_delete.cpp.$Obj\
+	pheap.$O\
+	pico_int64_ops_aeabi.$O\
+	pico_malloc.$O\
+	platform.$O\
+	pll.$O\
+	printf.$O\
+	queue.$O\
+	reset_interface.$O\
+	runtime.$O\
+	sem.$O\
+	stdio.$O\
+	stdio_usb.$O\
+	stdio_usb_descriptors.$O\
+	stdlib.$O\
+	sync.$O\
+	time.$O\
+	timeout_helper.$O\
+	timer.$O\
+	uart.$O\
+	unique_id.$O\
+	vreg.$O\
+	watchdog.$O\
+	xosc.$O\
+	rp2040_usb_device_enumeration.$O
+
+LIB=libpico.a
+LIBDIR=../lib
+LIBRARY=$LIBDIR/$LIB
+LIBOBJ=${OFILES:%=$LIBRARY(%)}
+
+CFLAGS=$C_FLAGS $C_DEFINES $C_INCLUDES
+
+all:V:	$LIBRARY
+
+install:V:	$LIBRARY
+
+installall:V:
+	for objtype in $CPUS
+	do
+		mk $MKFLAGS install
+	done
+
+nuke:V:	nuke-std
+
+clean:V: clean-std
+
+$LIBRARY:	$LIBOBJ
+	$AR $ARFLAGS $target $newmember
+
+$LIBRARY(%.$O):N:	%.$O
+
+
+%.$O:	$HFILES		# don't combine with following %.$O rules
+
+%.$O:	%.c
+	$CC $CFLAGS -o $target $stem.c
+
+%.$O:	%.s
+	$AS $ASFLAGS -o $target $stem.s
+
+%.$O:	%.S$MACOSINF
+	$AS $ASFLAGS -o $target $stem.S
+
+clean-std:V:
+	rm -f core [$OS].out 
+	rm -f `echo $OS | sed 's/./ *.&/g'`
+
+nuke-std:V:	clean-std
+	rm -f y.tab.? y.debug y.output
+

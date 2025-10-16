@@ -10,7 +10,7 @@
 
 #include "picow.root.h"
 
-ulong ndevs = 19;
+ulong ndevs = 18;
 extern Dev rootdevtab;
 extern Dev consdevtab;
 extern Dev envdevtab;
@@ -20,9 +20,8 @@ extern Dev progdevtab;
 extern Dev srvdevtab;
 extern Dev dupdevtab;
 extern Dev uartdevtab;
-extern Dev ipdevtab;
 extern Dev gpiodevtab;
-Dev* devtab[19]={
+Dev* devtab[18]={
 	&rootdevtab,
 	&consdevtab,
 	&envdevtab,
@@ -32,16 +31,13 @@ Dev* devtab[19]={
 	&srvdevtab,
 	&dupdevtab,
 	&uartdevtab,
-	&ipdevtab,
 	&gpiodevtab,
 	nil,
 };
 
 extern void archpicolink(void);
-extern void ethermediumlink(void);
 void links(void){
 	archpicolink();
-	ethermediumlink();
 }
 
 extern void mathmodinit(void);
@@ -54,21 +50,6 @@ void modinit(void){
 extern PhysUart picophysuart;
 PhysUart* physuart[] = {
 	&picophysuart,
-	nil,
-};
-
-#include "../ip/ip.h"
-extern void tcpinit(Fs*);
-extern void udpinit(Fs*);
-extern void ipifcinit(Fs*);
-extern void icmpinit(Fs*);
-extern void icmp6init(Fs*);
-void (*ipprotoinit[])(Fs*) = {
-	tcpinit,
-	udpinit,
-	ipifcinit,
-	icmpinit,
-	icmp6init,
 	nil,
 };
 
