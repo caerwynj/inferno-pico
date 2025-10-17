@@ -8,23 +8,23 @@ dev
 	srv
 	dup
 	uart
-	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux
+#	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux
 	gpio
 
 ip
 #	il
-	tcp
-	udp
+#	tcp
+#	udp
 #	rudp
 #	igmp
-	ipifc
-	icmp
-	icmp6
+#	ipifc
+#	icmp
+#	icmp6
 #	ipmux
 
 link
 	archpico
-	ethermedium
+#	ethermedium
 
 misc
 	dump
