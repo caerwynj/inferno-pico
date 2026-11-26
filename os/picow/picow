@@ -8,27 +8,33 @@ dev
 	srv
 	dup
 	uart
-#	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux
+	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux dhcp
+	ether	netif netaux
 	gpio
 
 ip
 #	il
-#	tcp
-#	udp
+	tcp
+	udp
 #	rudp
 #	igmp
-#	ipifc
-#	icmp
-#	icmp6
+	ipifc
+	icmp
+	icmp6
 #	ipmux
 
 link
 	archpico
-#	ethermedium
+	ethercyw43
+	ethermedium
+	loopbackmedium
 
 misc
 	dump
 	uartpico
+	cyw43_bus_pio_spi
+	cyw43_pico
+
 lib
 	interp
 #	keyring
@@ -76,8 +82,8 @@ port
 
 code
 #	int kernel_pool_pcnt = 10;
-	ulong main_pool_pcnt = 60;
-	ulong heap_pool_pcnt = 32;
+	ulong main_pool_pcnt = 72;
+	ulong heap_pool_pcnt = 14;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 
@@ -93,6 +99,7 @@ root
 	/chan	/
 	/dev	/
 	/dis
+	/dis/ip
 	/dis/math
 	/dis/tiny
 	/env	/
@@ -116,6 +123,12 @@ root
 	/dis/mount.dis
 	/dis/sleep.dis
 	/dis/grep.dis
+	/dis/netstat.dis
+	/dis/export.dis
+	/dis/listen.dis
+	/dis/styxlisten.dis
+	/dis/ip/ping.dis
+	/dis/ip/dhcp.dis
 	/dis/math/fibonacci.dis
 	/dis/math/crackerbarrel.dis
 	/dis/math/genprimes.dis
@@ -146,3 +159,8 @@ root
 	/dis/lib/regex.dis
 	/dis/lib/debug.dis
 	/dis/lib/crc.dis
+	/dis/lib/ip.dis
+	/dis/lib/dhcpclient.dis
+	/dis/lib/dial.dis
+	/dis/lib/timers.dis
+	/dis/lib/rand.dis

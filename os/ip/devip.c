@@ -617,7 +617,11 @@ ipclose(Chan* c)
 
 enum
 {
+#ifdef PICO_ON_DEVICE
+	Statelen=	2048,
+#else
 	Statelen=	32*1024,
+#endif
 };
 
 static long

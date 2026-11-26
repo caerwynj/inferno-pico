@@ -104,7 +104,9 @@ splxpc(int status)
 int
 islo(void)
 {
-	return irq_is_enabled(TIMER_IRQ_3);
+	ulong primask;
+	__asm__ volatile ("mrs %0, primask" : "=r" (primask));
+	return (primask & 1) == 0;
 }
 
 uvlong 

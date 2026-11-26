@@ -101,7 +101,7 @@ confinit(void)
 	conf.npage = conf.npage0 + conf.npage1;
 	conf.ialloc = (((conf.npage*(main_pool_pcnt))/100)/2)*BY2PG;
 
-	conf.nproc = 6 + ((conf.npage*BY2PG)/MB)*5;
+	conf.nproc = 10 + ((conf.npage*BY2PG)/MB)*5;
 	conf.nmach = 1;
 
 	active.machs = 1;
@@ -123,6 +123,37 @@ poolsizeinit(void)
 	poolsize(imagmem, (nb*image_pool_pcnt)/100, 1);
 }
 
+
+static void
+netinit(void)
+{
+	int fd, n;
+	char buf[64];
+
+	if(kbind("#l0", "/net", MREPL) < 0){
+		print("netinit: bind #l0 /net failed: %r\n");
+		return;
+	}
+	if(kbind("#I", "/net", MAFTER) < 0){
+		print("netinit: bind #I /net failed: %r\n");
+		return;
+	}
+
+	fd = kopen("/net/ipifc/clone", ORDWR);
+	if(fd < 0){
+		print("netinit: open /net/ipifc/clone failed: %r\n");
+		return;
+	}
+	n = kread(fd, buf, sizeof(buf)-1);
+	if(n > 0){
+		buf[n] = '\0';
+		if(kwrite(fd, "bind ether /net/ether0", 22) < 0)
+			print("netinit: bind ether /net/ether0 failed: %r\n");
+		else
+			print("netinit: bound /net/ether0 to /net/ipifc/%s\n", buf);
+	}
+	kclose(fd);
+}
 
 void
 init0(void)
@@ -153,8 +184,11 @@ init0(void)
 		ksetenv("cputype", "arm", 0);
 		snprint(buf, sizeof(buf), "arm %s", conffile);
 		ksetenv("terminal", buf, 0);
-		//snprint(buf, sizeof(buf), "%s", getethermac());
-		//ksetenv("ethermac", buf, 0);
+		poperror();
+	}
+
+	if(!waserror()){
+		netinit();
 		poperror();
 	}
 

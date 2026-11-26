@@ -10,7 +10,7 @@
 
 #include "picow.root.h"
 
-ulong ndevs = 18;
+ulong ndevs = 20;
 extern Dev rootdevtab;
 extern Dev consdevtab;
 extern Dev envdevtab;
@@ -20,8 +20,10 @@ extern Dev progdevtab;
 extern Dev srvdevtab;
 extern Dev dupdevtab;
 extern Dev uartdevtab;
+extern Dev ipdevtab;
+extern Dev etherdevtab;
 extern Dev gpiodevtab;
-Dev* devtab[18]={
+Dev* devtab[20]={
 	&rootdevtab,
 	&consdevtab,
 	&envdevtab,
@@ -31,13 +33,21 @@ Dev* devtab[18]={
 	&srvdevtab,
 	&dupdevtab,
 	&uartdevtab,
+	&ipdevtab,
+	&etherdevtab,
 	&gpiodevtab,
 	nil,
 };
 
 extern void archpicolink(void);
+extern void ethercyw43link(void);
+extern void ethermediumlink(void);
+extern void loopbackmediumlink(void);
 void links(void){
 	archpicolink();
+	ethercyw43link();
+	ethermediumlink();
+	loopbackmediumlink();
 }
 
 extern void mathmodinit(void);
@@ -53,8 +63,23 @@ PhysUart* physuart[] = {
 	nil,
 };
 
-	ulong main_pool_pcnt = 60;
-	ulong heap_pool_pcnt = 32;
+#include "../ip/ip.h"
+extern void tcpinit(Fs*);
+extern void udpinit(Fs*);
+extern void ipifcinit(Fs*);
+extern void icmpinit(Fs*);
+extern void icmp6init(Fs*);
+void (*ipprotoinit[])(Fs*) = {
+	tcpinit,
+	udpinit,
+	ipifcinit,
+	icmpinit,
+	icmp6init,
+	nil,
+};
+
+	ulong main_pool_pcnt = 72;
+	ulong heap_pool_pcnt = 14;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 	int consoleprint = 1;

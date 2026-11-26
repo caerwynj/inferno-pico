@@ -14,8 +14,13 @@
 
 enum
 {
+#ifdef PICO_ON_DEVICE
+	NHASH		= (1<<4),
+	NCACHE		= 32,
+#else
 	NHASH		= (1<<6),
 	NCACHE		= 256,
+#endif
 
 	AOK		= 1,
 	AWAIT		= 2,

@@ -214,6 +214,7 @@ etherbind(Ipifc *ifc, int argc, char **argv)
 	achan = commonfdtochan(fd, ORDWR, 0, 1);
 	kclose(fd);
 
+#ifndef PICO_ON_DEVICE
 	/*
 	 *  open ip conversation
 	 *
@@ -233,6 +234,7 @@ etherbind(Ipifc *ifc, int argc, char **argv)
 	 *  make it non-blocking
 	 */
 	devtab[cchan6->type]->write(cchan6, nbmsg, strlen(nbmsg), 0);
+#endif
 
 	er = smalloc(sizeof(*er));
 	er->mchan4 = mchan4;
@@ -248,7 +250,9 @@ etherbind(Ipifc *ifc, int argc, char **argv)
 
 	kproc("etherread4", etherread4, ifc, 0);
 	kproc("recvarpproc", recvarpproc, ifc, 0);
+#ifndef PICO_ON_DEVICE
 	kproc("etherread6", etherread6, ifc, 0);
+#endif
 }
 
 /*

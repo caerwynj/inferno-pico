@@ -9,7 +9,11 @@
 
 enum
 {
+#ifdef PICO_ON_DEVICE
+	QMAX		= 8*1024-1,
+#else
 	QMAX		= 64*1024-1,
+#endif
 	IP_TCPPROTO	= 6,
 
 	TCP4_IPLEN	= 8,

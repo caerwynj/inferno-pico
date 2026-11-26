@@ -297,6 +297,9 @@ rbootp(Ipifc *ifc)
 		req.op = Bootrequest;
 		req.htype = 1;			/* ethernet (all we know) */
 		req.hlen = 6;			/* ethernet (all we know) */
+#ifdef PICO_ON_DEVICE
+		req.flags[0] = 0x80;		/* broadcast reply */
+#endif
 		
 		memmove(req.chaddr, ifc->mac, 6);	/* Hardware MAC address */
 		//ipv4local(ifc, req.ciaddr);				/* Fill in the local IP address if we know it */
@@ -378,6 +381,11 @@ rbootp(Ipifc *ifc)
 	av[1] = "0.0.0.0";
 	av[2] = "0.0.0.0";
 	ipifcrem(ifc, av, 3);
+
+#ifdef PICO_ON_DEVICE
+	if(ipaddr == 0)
+		return "dhcp: no reply";
+#endif
 
 	hnputl(nipaddr, ipaddr);
 	sprint(ia, "%V", nipaddr);

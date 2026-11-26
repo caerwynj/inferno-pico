@@ -38,7 +38,11 @@ enum
 	Maxproto=	20,
 	Nhash=		64,
 	Maxincall=	5,
+#ifdef PICO_ON_DEVICE
+	Nchans=		32,
+#else
 	Nchans=		256,
+#endif
 	MAClen=		16,		/* longest mac address */
 
 	MAXTTL=		255,
@@ -56,7 +60,11 @@ enum
 	IP_VER6=	0x60,
 
 	/* 2^Lroot trees in the root table */
+#ifdef PICO_ON_DEVICE
+	Lroot=		6,
+#else
 	Lroot=		10,
+#endif
 
 	Maxpath =	64,
 };
@@ -257,7 +265,11 @@ struct Ipmulti
  */
 enum
 {
+#ifdef PICO_ON_DEVICE
+	Nipht=		61,	/* convenient prime for constrained RAM */
+#else
 	Nipht=		521,	/* convenient prime */
+#endif
 
 	IPmatchexact=	0,	/* match on 4 tuple */
 	IPmatchany,		/* *!* */

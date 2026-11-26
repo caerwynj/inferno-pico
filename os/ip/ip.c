@@ -204,7 +204,11 @@ ip_init(Fs *f)
 	IP *ip;
 
 	ip = smalloc(sizeof(IP));
+#ifdef PICO_ON_DEVICE
+	initfrag(ip, 8);
+#else
 	initfrag(ip, 100);
+#endif
 	f->ip = ip;
 
 	ip_init_6(f);
