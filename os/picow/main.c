@@ -5,6 +5,23 @@
 #include "fns.h"
 #include "version.h"
 #include "archpico.h"
+#include <interp.h>
+
+/*
+ * Dis JIT compiler is unused on RP2040 (Cortex-M0+ is Thumb-1 only, cflag=0).
+ * Stubbing compile/comvec avoids linking comp-arm.o (12 KB rcon in .bss)
+ * and das-arm.o (1 KB opcodes in .data).
+ */
+void (*comvec)(void);
+
+int
+compile(Module *m, int size, Modlink *ml)
+{
+	USED(m);
+	USED(size);
+	USED(ml);
+	return 0;
+}
 
 
 Mach machaddr;

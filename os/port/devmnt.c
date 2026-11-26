@@ -40,7 +40,11 @@ enum
 {
 	TAGSHIFT = 5,			/* ulong has to be 32 bits */
 	TAGMASK = (1<<TAGSHIFT)-1,
+#ifdef PICO_ON_DEVICE
+	NMASK = 256>>TAGSHIFT,
+#else
 	NMASK = (64*1024)>>TAGSHIFT,
+#endif
 };
 
 struct Mntalloc

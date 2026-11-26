@@ -46,8 +46,8 @@ struct
 	{
 #ifdef PICO_ON_DEVICE
 		{ "main",  0,	 4*1024*1024, 31,   16*1024, 15*256*1024 },
-		{ "heap",  1,	16*1024*1024, 31,   16*1024, 15*1024*1024 },
-		{ "image", 2,	 8*1024*1024, 31,   16*1024, 15*512*1024 },
+		{ "heap",  1,	16*1024*1024, 31,    8*1024, 15*1024*1024 },
+		{ "image", 2,	 8*1024*1024, 31,    8*1024, 15*512*1024 },
 #else
 		{ "main",  0,	 4*1024*1024, 31,  128*1024, 15*256*1024 },
 		{ "heap",  1,	16*1024*1024, 31,  128*1024, 15*1024*1024 },
@@ -65,22 +65,21 @@ void (*auditmemloc)(char *, void *) = _auditmemloc;
 static void _poolfault(void *, char *, ulong);
 void (*poolfault)(void *, char *, ulong) = _poolfault;
 
-/*	non tracing
- *
+#ifdef PICO_ON_DEVICE
+/* non tracing */
 enum {
 	Npadlong	= 0,
 	MallocOffset = 0,
 	ReallocOffset = 0
 };
- *
- */
-
+#else
 /* tracing */
 enum {
 	Npadlong	= 2,
 	MallocOffset = 0,
 	ReallocOffset = 1
 };
+#endif
 
 int
 memusehigh(void)
