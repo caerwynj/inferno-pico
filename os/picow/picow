@@ -82,8 +82,8 @@ port
 
 code
 #	int kernel_pool_pcnt = 10;
-	ulong main_pool_pcnt = 71;
-	ulong heap_pool_pcnt = 20;
+	ulong main_pool_pcnt = 69;
+	ulong heap_pool_pcnt = 18;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 
@@ -125,7 +125,7 @@ root
 	/dis/grep.dis
 	/dis/netstat.dis
 	/dis/export.dis
-	/dis/listen.dis
+	/dis/listen.dis	/dis/tiny/listen.dis
 	/dis/styxlisten.dis
 	/dis/ip/ping.dis
 	/dis/ip/dhcp.dis

@@ -363,8 +363,6 @@ poolalloc(Pool *p, ulong asize)
 		poolsummary();
 		xsummary();
 		return nil;
-	}else {
-		print("xalloc %d\n", alloc);
 	}
 	/* Double alignment */
 	t = (Bhdr *)(((ulong)t + 7) & ~7);

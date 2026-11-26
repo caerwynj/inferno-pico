@@ -16,9 +16,15 @@ enum
 	Nfidhash	= 32,
 	Nqidhash = 32,
 	QIDMASK = ((vlong)1<<48)-1,
+#ifdef PICO_ON_DEVICE
+	MAXFDATA	= 2048,
+	MAXRPCDEF		= IOHDRSZ+MAXFDATA,	/* initial/default */
+	MAXRPCMAX	= IOHDRSZ+MAXFDATA,	/* keep RPC buffers compact on RP2040 */
+#else
 	MAXFDATA	= 8192,
 	MAXRPCDEF		= IOHDRSZ+MAXFDATA,	/* initial/default */
 	MAXRPCMAX	= IOHDRSZ+64*1024,	/* most every allowed */
+#endif
 	MSGHDRSZ	= BIT32SZ+BIT8SZ+BIT16SZ
 };
 
@@ -88,6 +94,9 @@ struct
 	Rendez	rwait;
 	Exq	*head;		/* work waiting for a slave */
 	Exq	*tail;
+#ifdef PICO_ON_DEVICE
+	int	nslaves;
+#endif
 }exq;
 
 static void	exshutdown(Export*);
@@ -347,8 +356,15 @@ exportproc(void *a)
 		q->next = nil;
 		exq.tail = q;
 		unlock(&exq.l);
+#ifdef PICO_ON_DEVICE
+		if(exq.nslaves == 0){
+			exq.nslaves = 1;
+			kproc("exslave", exslave, nil, 0);
+		}
+#else
 		if(exq.qwait.head == nil)
 			kproc("exslave", exslave, nil, 0);
+#endif
 		wakeup(&exq.rwait);
 	}
 

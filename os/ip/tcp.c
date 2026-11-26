@@ -81,8 +81,13 @@ enum
 	Last_ack,
 	Time_wait,
 
+#ifdef PICO_ON_DEVICE
+	Maxlimbo	= 16,		/* maximum procs waiting for response to SYN ACK */
+	NLHT		= 16,		/* hash table size, must be a power of 2 */
+#else
 	Maxlimbo	= 1000,		/* maximum procs waiting for response to SYN ACK */
 	NLHT		= 256,		/* hash table size, must be a power of 2 */
+#endif
 	LHTMASK		= NLHT-1,
 
 	HaveWS		= 1<<8,

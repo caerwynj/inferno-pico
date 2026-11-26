@@ -9,7 +9,11 @@
 enum
 {
 	Chunk		= 64*1024,
+#ifdef PICO_ON_DEVICE
+	Nhole		= 16,
+#else
 	Nhole		= 128,
+#endif
 	Magichole	= 0xDeadBabe,
 };
 

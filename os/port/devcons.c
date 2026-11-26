@@ -37,7 +37,11 @@ static struct
 	int	kbdr;		/* number of open reads to the keyboard */
 	int	scan;		/* true if reading raw scancodes */
 	int	x;		/* index into line */
+#ifdef PICO_ON_DEVICE
+	char	line[256];	/* current input line */
+#else
 	char	line[1024];	/* current input line */
+#endif
 
 	char	c;
 	int	count;

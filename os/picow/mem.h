@@ -19,7 +19,7 @@
 #define CACHELINESZ	32
 #define BLOCKALIGN	32
 
-#define KSTKSIZE	(4*KiB)
+#define KSTKSIZE	(3*KiB)
 #define KSTACK		KSTKSIZE
 
 

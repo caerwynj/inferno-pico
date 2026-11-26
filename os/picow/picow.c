@@ -78,8 +78,8 @@ void (*ipprotoinit[])(Fs*) = {
 	nil,
 };
 
-	ulong main_pool_pcnt = 71;
-	ulong heap_pool_pcnt = 20;
+	ulong main_pool_pcnt = 69;
+	ulong heap_pool_pcnt = 18;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 	int consoleprint = 1;
