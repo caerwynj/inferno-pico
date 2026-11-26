@@ -10,7 +10,7 @@
 
 #include "picow.root.h"
 
-ulong ndevs = 20;
+ulong ndevs = 21;
 extern Dev rootdevtab;
 extern Dev consdevtab;
 extern Dev envdevtab;
@@ -22,8 +22,9 @@ extern Dev dupdevtab;
 extern Dev uartdevtab;
 extern Dev ipdevtab;
 extern Dev etherdevtab;
+extern Dev sddevtab;
 extern Dev gpiodevtab;
-Dev* devtab[20]={
+Dev* devtab[21]={
 	&rootdevtab,
 	&consdevtab,
 	&envdevtab,
@@ -35,6 +36,7 @@ Dev* devtab[20]={
 	&uartdevtab,
 	&ipdevtab,
 	&etherdevtab,
+	&sddevtab,
 	&gpiodevtab,
 	nil,
 };
@@ -56,6 +58,13 @@ void modinit(void){
 	mathmodinit();
 	sysmodinit();
 }
+
+#include "../port/sd.h"
+extern SDifc sdspiifc;
+SDifc* sdifc[] = {
+	&sdspiifc,
+	nil,
+};
 
 extern PhysUart picophysuart;
 PhysUart* physuart[] = {

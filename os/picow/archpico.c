@@ -58,17 +58,14 @@ kprocchild(Proc *p, void (*func)(void*), void *arg)
 ulong 
 _tas(ulong* lock)
 {
-	/* there is no synchronization primitive on Arm6-M architecture.
-	 * try RP2040 hardware spin lock; init a global spin_lock_t first.
-	 * spin_lock_unsafe_blocking() 
-	 * test and set lock
-	 * spin_unlock_unsafe()
+	/* Disable IRQs while holding the hardware spinlock so an interrupt
+	 * handler calling ilock() -> _tas() cannot deadlock on hw_lock.
 	 */
-
 	ulong l;
-	spin_lock_unsafe_blocking(hw_lock);
-	l = atomic_flag_test_and_set(lock);
-	spin_unlock_unsafe(hw_lock);
+	uint32_t irq = spin_lock_blocking(hw_lock);
+	l = *lock;
+	*lock = 1;
+	spin_unlock(hw_lock, irq);
 	return l;
 }
 

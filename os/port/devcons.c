@@ -38,7 +38,7 @@ static struct
 	int	scan;		/* true if reading raw scancodes */
 	int	x;		/* index into line */
 #ifdef PICO_ON_DEVICE
-	char	line[256];	/* current input line */
+	char	line[128];	/* current input line */
 #else
 	char	line[1024];	/* current input line */
 #endif

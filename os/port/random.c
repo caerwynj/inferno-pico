@@ -11,7 +11,7 @@ static struct
 	Rendez	consumer;
 	ulong	randomcount;
 #ifdef PICO_ON_DEVICE
-	uchar	buf[256];
+	uchar	buf[64];
 #else
 	uchar	buf[1024];
 #endif

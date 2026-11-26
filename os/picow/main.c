@@ -141,6 +141,22 @@ poolsizeinit(void)
 }
 
 
+char*
+getconf(char *name)
+{
+	if(name != nil && strcmp(name, "sdM0part") == 0)
+		return sdspipartconf();
+	return nil;
+}
+
+int
+pcmspecial(char *idstr, ISAConf *isa)
+{
+	USED(idstr);
+	USED(isa);
+	return -1;
+}
+
 static void
 netinit(void)
 {

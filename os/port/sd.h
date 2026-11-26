@@ -118,8 +118,13 @@ enum {
 	SDcheck		= 0x02,		/* check condition */
 	SDbusy		= 0x08,		/* busy */
 
+#ifdef PICO_ON_DEVICE
+	SDmaxio		= 4096,
+	SDnpart		= 4,
+#else
 	SDmaxio		= 2048*1024,
 	SDnpart		= 16,
+#endif
 };
 
 #define sdmalloc(n)	malloc(n)

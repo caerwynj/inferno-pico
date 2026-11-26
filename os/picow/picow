@@ -10,6 +10,7 @@ dev
 	uart
 	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux dhcp
 	ether	netif netaux
+	sd
 	gpio
 
 ip
@@ -34,6 +35,7 @@ misc
 	uartpico
 	cyw43_bus_pio_spi
 	cyw43_pico
+	sdspi	sdspi_pico
 
 lib
 	interp
@@ -126,6 +128,7 @@ root
 	/dis/netstat.dis
 	/dis/export.dis
 	/dis/listen.dis	/dis/tiny/listen.dis
+	/dis/fat.dis	/dis/tiny/fat.dis
 	/dis/styxlisten.dis
 	/dis/ip/ping.dis
 	/dis/ip/dhcp.dis
