@@ -30,7 +30,7 @@ pnp(void)
 
 	u = &picouart;
 	if(u->console == 0)
-		kbdq = qopen(8*1024, 0, nil, nil);
+		kbdq = qopen(1024, 0, nil, nil);
 	return u;
 }
 
@@ -174,7 +174,7 @@ uartconsinit(void)
 	//gpio_set_function(0, GPIO_FUNC_UART);
 	//gpio_set_function(1, GPIO_FUNC_UART);
 	uart_set_hw_flow(uart0, false, false);
-	uart_set_fifo_enabled(uart0, false);
+	uart_set_fifo_enabled(uart0, true);
 	
 	if(!u->enabled)
 		(*u->phys->enable)(u, 0);

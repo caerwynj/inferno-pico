@@ -106,6 +106,8 @@ root
 	/dis/tiny
 	/env	/
 	/fd	/
+	/n	/
+	/n/dos	/
 	/net	/
 	/prog	/
 	/dis/lib
