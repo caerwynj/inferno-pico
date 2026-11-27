@@ -20,6 +20,7 @@ extern Cursor arrow;
 
 /* screen.c */
 extern void	screeninit(void);
+extern void	screenconsinit(void);
 extern void	blankscreen(int);
 extern void	flushmemscreen(Rectangle);
 extern uchar*	attachscreen(Rectangle*, ulong*, int*, int*, int*);
@@ -28,6 +29,9 @@ extern int	setcolor(ulong, ulong, ulong, ulong);
 extern int	cursoron(int);
 extern void	cursoroff(int);
 extern void	setcursor(Cursor*);
+
+/* devdraw.c */
+extern int	drawactiveclients(void);
 
 /* lcd_pico.c */
 extern int	lcd_pico_init(void);

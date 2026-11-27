@@ -109,7 +109,11 @@ void
 confinit(void)
 {
 	ulong base;
-	conf.topofmem = (ulong)__StackLimit;
+	/*
+	 * Use SCRATCH_X (0x20040000..0x20041000) for kernel pages since core1 is
+	 * unused, keeping SCRATCH_Y (4 KB at 0x20041000..0x20042000) for main().
+	 */
+	conf.topofmem = (ulong)__StackTop - 4*KiB;
 
 	base = PGROUND((ulong)end);
 	conf.base0 = base;
@@ -213,6 +217,7 @@ init0(void)
 	o->pgrp->dot = cclone(o->pgrp->slash);
 
 	chandevinit();
+	screenconsinit();
 
 	if(!waserror()){
 		ksetenv("cputype", "arm", 0);

@@ -778,6 +778,18 @@ drawhasclients(void)
 	return sdraw.nclient != 0;
 }
 
+int
+drawactiveclients(void)
+{
+	int i, n;
+
+	n = 0;
+	for(i = 0; i < sdraw.nclient; i++)
+		if(sdraw.client[i] != nil)
+			n++;
+	return n;
+}
+
 Client*
 drawclientofpath(ulong path)
 {

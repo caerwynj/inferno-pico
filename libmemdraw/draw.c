@@ -501,7 +501,7 @@ struct Dbuf
 	int inuse;
 };
 #ifdef PICO_ON_DEVICE
-static Dbuf dbuf[2];
+static Dbuf dbuf[1];
 #else
 static Dbuf dbuf[10];
 #endif

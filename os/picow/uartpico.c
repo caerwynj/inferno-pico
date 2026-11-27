@@ -30,7 +30,7 @@ pnp(void)
 
 	u = &picouart;
 	if(u->console == 0)
-		kbdq = qopen(8*1024, 0, nil, nil);
+		kbdq = qopen(1024, 0, nil, nil);
 	return u;
 }
 
@@ -50,6 +50,7 @@ static void
 enable(Uart *uart, int ie)
 {
 	irq_set_exclusive_handler(UART0_IRQ, irq_handler);
+	irq_set_priority(UART0_IRQ, 0x40);
 	irq_set_enabled(UART0_IRQ, true);
 	uart_set_irq_enables(uart0, true, false);
 }

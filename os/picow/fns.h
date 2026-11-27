@@ -23,6 +23,7 @@ uvlong getcpuid(void);
 char* getconf(char*);
 char* sdspipartconf(void);
 void screeninit(void);
+void screenconsinit(void);
 int psram_init(void);
 
 void __wrap_panic(const char *, ...);
