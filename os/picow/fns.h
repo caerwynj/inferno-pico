@@ -25,6 +25,8 @@ char* sdspipartconf(void);
 void screeninit(void);
 void screenconsinit(void);
 int psram_init(void);
+int picocalc_kbd_init(void);
+void picocalc_kbd_poll(void);
 
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);

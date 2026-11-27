@@ -319,6 +319,7 @@ screenconsproc(void *arg)
 	USED(arg);
 	for(;;){
 		tsleep(&conrend, conhasdata, nil, 20);
+		picocalc_kbd_poll();
 		for(;;){
 			n = 0;
 			ilock(&conlock);

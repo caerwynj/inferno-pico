@@ -39,6 +39,7 @@ misc
 	sdspi	sdspi_pico
 	psram_pico
 	lcd_pico
+	kbd_pico
 
 lib
 	interp

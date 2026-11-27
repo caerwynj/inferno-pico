@@ -77,6 +77,7 @@ int main() {
 	clockinit();
 	printinit();
 	screeninit();
+	picocalc_kbd_init();
 	//trapinit();
 	//swcursorinit();
 
