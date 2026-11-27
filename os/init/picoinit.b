@@ -19,6 +19,7 @@ init()
 	sys->bind("/", "/", Sys->MREPL);
 	dobind("#p", "/prog", sys->MREPL);	# prog
 	dobind("#c", "/dev", sys->MREPL); 	# console
+	dobind("#i", "/dev", sys->MAFTER);	# draw
 	dobind("#S", "/dev", sys->MAFTER);	# sd card
 	sys->bind("#d", "/fd", Sys->MREPL);
 	sys->bind("#e", "/env", sys->MREPL|sys->MCREATE);	# environment

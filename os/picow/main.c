@@ -70,13 +70,14 @@ int main() {
 			conf.base0, conf.npage,
 			conf.ialloc, conf.nproc);
 	poolinit();
+	psram_init();
 	poolsizeinit();
 	uartconsinit();
-	//screeninit();
-	//trapinit();
 	timersinit();
 	clockinit();
 	printinit();
+	screeninit();
+	//trapinit();
 	//swcursorinit();
 
 	

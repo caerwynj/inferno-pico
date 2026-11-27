@@ -2,6 +2,9 @@
 #include "draw.h"
 #include "memdraw.h"
 #include "memlayer.h"
+#ifdef PICO_ON_DEVICE
+#include "psram.h"
+#endif
 
 typedef struct Seg	Seg;
 
@@ -34,6 +37,12 @@ fillcolor(Memimage *dst, int left, int right, int y, Memimage *src, Point p)
 	srcval = p.x;
 	p.x = left;
 	p.y = y;
+#ifdef PICO_ON_DEVICE
+	if(IS_PSRAM(dst->data->bdata)){
+		psram_memset((ulong)byteaddr(dst, p), srcval, right-left);
+		return;
+	}
+#endif
 	memset(byteaddr(dst, p), srcval, right-left);
 }
 

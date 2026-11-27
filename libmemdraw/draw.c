@@ -2,6 +2,9 @@
 #include "draw.h"
 #include "memdraw.h"
 #include "pool.h"
+#ifdef PICO_ON_DEVICE
+#include "psram.h"
+#endif
 
 extern Pool* imagmem;
 int drawdebug;
@@ -64,6 +67,22 @@ memimageinit(void)
 	fmtinstall('P', Pfmt);
 	fmtinstall('b', _ifmt);
 
+#ifdef PICO_ON_DEVICE
+	{
+		static ulong onesval = ~0UL;
+		static ulong zerosval = 0;
+		static Memdata onesmd = { nil, (uchar*)&onesval, 1, nil, 0 };
+		static Memdata zerosmd = { nil, (uchar*)&zerosval, 1, nil, 0 };
+
+		memones = allocmemimaged(Rect(0,0,1,1), GREY1, &onesmd);
+		memones->flags |= Frepl;
+		memones->clipr = Rect(-0x3FFFFFF, -0x3FFFFFF, 0x3FFFFFF, 0x3FFFFFF);
+
+		memzeros = allocmemimaged(Rect(0,0,1,1), GREY1, &zerosmd);
+		memzeros->flags |= Frepl;
+		memzeros->clipr = Rect(-0x3FFFFFF, -0x3FFFFFF, 0x3FFFFFF, 0x3FFFFFF);
+	}
+#else
 	memones = allocmemimage(Rect(0,0,1,1), GREY1);
 	memones->flags |= Frepl;
 	memones->clipr = Rect(-0x3FFFFFF, -0x3FFFFFF, 0x3FFFFFF, 0x3FFFFFF);
@@ -73,6 +92,7 @@ memimageinit(void)
 	memzeros->flags |= Frepl;
 	memzeros->clipr = Rect(-0x3FFFFFF, -0x3FFFFFF, 0x3FFFFFF, 0x3FFFFFF);
 	*byteaddr(memzeros, ZP) = 0;
+#endif
 
 	if(memones == nil || memzeros == nil)
 		assert(0 /*cannot initialize memimage library */);	/* RSC BUG */
@@ -480,7 +500,11 @@ struct Dbuf
 	Param spar, mpar, dpar;
 	int inuse;
 };
+#ifdef PICO_ON_DEVICE
+static Dbuf dbuf[2];
+#else
 static Dbuf dbuf[10];
+#endif
 
 static Dbuf*
 allocdbuf(void)
@@ -1863,9 +1887,18 @@ pixelbits(Memimage *i, Point pt)
 	uchar *p;
 	ulong val;
 	int off, bpp, npack;
+#ifdef PICO_ON_DEVICE
+	uchar psbuf[4];
+#endif
 
 	val = 0;
 	p = byteaddr(i, pt);
+#ifdef PICO_ON_DEVICE
+	if(IS_PSRAM(p)){
+		psram_read((ulong)p, psbuf, (i->depth+7)/8);
+		p = psbuf;
+	}
+#endif
 	switch(bpp=i->depth){
 	case 1:
 	case 2:
@@ -2485,6 +2518,40 @@ memfillcolor(Memimage *i, ulong val)
 		return;
 
 	bits = rgbatoimg(i, val);
+#ifdef PICO_ON_DEVICE
+	if(IS_PSRAM(i->data->bdata)){
+		if(i->depth == 24){
+			uchar pat[96];
+			int k, w, rem, chunk;
+			for(k=0; k<32; k++){
+				pat[k*3+0] = bits;
+				pat[k*3+1] = bits>>8;
+				pat[k*3+2] = bits>>16;
+			}
+			w = Dx(i->r);
+			for(y=i->r.min.y; y<i->r.max.y; y++){
+				ulong dst = (ulong)byteaddr(i, Pt(i->r.min.x, y));
+				rem = w;
+				while(rem > 0){
+					chunk = rem < 32 ? rem : 32;
+					psram_write(dst, pat, chunk*3);
+					dst += chunk*3;
+					rem -= chunk;
+				}
+			}
+		}else{
+			for(d=i->depth; d<32; d*=2)
+				bits = (bits << d) | bits;
+			p[0] = bits;
+			p[1] = bits>>8;
+			p[2] = bits>>16;
+			p[3] = bits>>24;
+			bits = *(u32int*)p;
+			psram_memset32((ulong)wordaddr(i, i->r.min), bits, i->width*Dy(i->r));
+		}
+		return;
+	}
+#endif
 	switch(i->depth){
 	case 24:	/* 24-bit images suck */
 		for(y=i->r.min.y; y<i->r.max.y; y++)

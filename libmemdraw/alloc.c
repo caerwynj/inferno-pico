@@ -2,6 +2,9 @@
 #include "draw.h"
 #include "memdraw.h"
 #include "pool.h"
+#ifdef PICO_ON_DEVICE
+#include "psram.h"
+#endif
 
 extern	Pool*	imagmem;
 
@@ -80,17 +83,29 @@ allocmemimage(Rectangle r, ulong chan)
 		return nil;
 
 	md->ref = 1;
-	md->base = poolalloc(imagmem, (2+nw)*sizeof(ulong));
-	if(md->base == nil){
-		free(md);
-		return nil;
+#ifdef PICO_ON_DEVICE
+	if(psram_ok()){
+		md->base = poolalloc(imagmem, nw*sizeof(ulong));
+		if(md->base == nil){
+			free(md);
+			return nil;
+		}
+		md->bdata = (uchar*)md->base;
+	}else
+#endif
+	{
+		md->base = poolalloc(imagmem, (2+nw)*sizeof(ulong));
+		if(md->base == nil){
+			free(md);
+			return nil;
+		}
+
+		md->base[0] = (ulong)md;
+		/* md->base[1] = getcallerpc(&r); */
+
+		/* if this changes, memimagemove must change too */
+		md->bdata = (uchar*)&md->base[2];
 	}
-
-	md->base[0] = (ulong)md;
-	/* md->base[1] = getcallerpc(&r); */
-
-	/* if this changes, memimagemove must change too */
-	md->bdata = (uchar*)&md->base[2];
 
 	md->allocd = 1;
 

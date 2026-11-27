@@ -10,7 +10,7 @@
 
 #include "picow.root.h"
 
-ulong ndevs = 21;
+ulong ndevs = 22;
 extern Dev rootdevtab;
 extern Dev consdevtab;
 extern Dev envdevtab;
@@ -20,11 +20,12 @@ extern Dev progdevtab;
 extern Dev srvdevtab;
 extern Dev dupdevtab;
 extern Dev uartdevtab;
+extern Dev drawdevtab;
 extern Dev ipdevtab;
 extern Dev etherdevtab;
 extern Dev sddevtab;
 extern Dev gpiodevtab;
-Dev* devtab[21]={
+Dev* devtab[22]={
 	&rootdevtab,
 	&consdevtab,
 	&envdevtab,
@@ -34,6 +35,7 @@ Dev* devtab[21]={
 	&srvdevtab,
 	&dupdevtab,
 	&uartdevtab,
+	&drawdevtab,
 	&ipdevtab,
 	&etherdevtab,
 	&sddevtab,
@@ -54,9 +56,11 @@ void links(void){
 
 extern void mathmodinit(void);
 extern void sysmodinit(void);
+extern void drawmodinit(void);
 void modinit(void){
 	mathmodinit();
 	sysmodinit();
+	drawmodinit();
 }
 
 #include "../port/sd.h"
@@ -87,8 +91,8 @@ void (*ipprotoinit[])(Fs*) = {
 	nil,
 };
 
-	ulong main_pool_pcnt = 69;
-	ulong heap_pool_pcnt = 18;
+	ulong main_pool_pcnt = 68;
+	ulong heap_pool_pcnt = 22;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 	int consoleprint = 1;

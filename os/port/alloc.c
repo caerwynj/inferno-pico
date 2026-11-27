@@ -4,6 +4,9 @@
 #include "dat.h"
 #include "fns.h"
 #include "interp.h"
+#ifdef PICO_ON_DEVICE
+#include "psram.h"
+#endif
 
 #define left	u.s.bhl
 #define right	u.s.bhr
@@ -270,6 +273,24 @@ poolalloc(Pool *p, ulong asize)
 
 	if(asize >= 1024*1024*1024)	/* for sanity and to avoid overflow */
 		return nil;
+#ifdef PICO_ON_DEVICE
+	if(p == imagmem && psram_ok()){
+		void *pv;
+		ulong sz;
+
+		ilock(&p->l);
+		p->nalloc++;
+		pv = psram_alloc(asize);
+		if(pv != nil){
+			sz = psram_msize(pv);
+			p->cursize += sz;
+			if(p->cursize > p->hw)
+				p->hw = p->cursize;
+		}
+		iunlock(&p->l);
+		return pv;
+	}
+#endif
 	if(p->cursize > p->ressize && (prog = currun()) != nil && prog->flags&Prestricted)
 		return nil;
 	size = asize;
@@ -419,6 +440,23 @@ poolfree(Pool *p, void *v)
 	Bhdr *b, *c;
 	extern Bhdr *ptr;
 
+#ifdef PICO_ON_DEVICE
+	if(p == imagmem && IS_PSRAM(v)){
+		ulong sz;
+
+		ilock(&p->l);
+		p->nfree++;
+		sz = psram_msize(v);
+		if(p->cursize >= sz)
+			p->cursize -= sz;
+		else
+			p->cursize = 0;
+		psram_free(v);
+		iunlock(&p->l);
+		return;
+	}
+#endif
+
 	D2B(b, v);
 
 	ilock(&p->l);
@@ -488,6 +526,10 @@ poolmsize(Pool *p, void *v)
 
 	if(v == nil)
 		return 0;
+#ifdef PICO_ON_DEVICE
+	if(p == imagmem && IS_PSRAM(v))
+		return psram_msize(v);
+#endif
 	ilock(&p->l);
 	D2B(b, v);
 	size = b->size - BHDRSIZE;
@@ -502,6 +544,13 @@ poolmax(Pool *p)
 	ulong size;
 
 	ilock(&p->l);
+#ifdef PICO_ON_DEVICE
+	if(p == imagmem && psram_ok()){
+		size = psram_maxfree();
+		iunlock(&p->l);
+		return size;
+	}
+#endif
 	size = p->maxsize - p->cursize;
 	t = p->root;
 	if(t != nil) {
@@ -740,6 +789,11 @@ poolcompact(Pool *pool)
 	Bhdr *base, *limit, *ptr, *end, *next;
 	int compacted, nb;
 
+#ifdef PICO_ON_DEVICE
+	if(pool == imagmem && psram_ok())
+		return 0;
+#endif
+
 	if(pool->move == nil || pool->lastfree == pool->nfree)
 		return 0;
 
@@ -788,6 +842,15 @@ void
 poolsize(Pool *p, int max, int contig)
 {
 	void *x;
+
+#ifdef PICO_ON_DEVICE
+	if(p == imagmem && psram_ok()){
+		p->maxsize = PSRAM_SIZE;
+		p->ressize = PSRAM_SIZE;
+		p->arenasize = PSRAM_SIZE;
+		return;
+	}
+#endif
 
 	p->maxsize = max;
 	if(max == 0)

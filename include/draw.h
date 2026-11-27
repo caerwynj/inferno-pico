@@ -58,7 +58,11 @@ enum
 
 enum
 {
+#ifdef PICO_ON_DEVICE
+	Displaybufsize	= 2048,
+#else
 	Displaybufsize	= 8000,
+#endif
 	ICOSSCALE	= 1024,
 	Borderwidth =	4,
 };
@@ -501,7 +505,11 @@ extern void	_setdrawop(Display*, Drawop);
 /*
  * Predefined 
  */
+#ifdef PICO_ON_DEVICE
+extern	const uchar	defontdata[];
+#else
 extern	uchar	defontdata[];
+#endif
 extern	int		sizeofdefont;
 extern	Point		ZP;
 extern	Rectangle	ZR;

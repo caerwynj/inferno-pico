@@ -63,7 +63,9 @@ struct Draw
 	int		softscreen;
 	int		blanked;	/* screen turned off */
 	ulong		blanktime;	/* time of last operation */
+#ifndef PICO_ON_DEVICE
 	ulong		savemap[3*256];
+#endif
 };
 
 struct Client
@@ -1236,8 +1238,8 @@ printmesg(char *fmt, uchar *a, int plsprnt)
 	int s;
 
 	if(1|| plsprnt==0){
-		SET(s,q,p);
-		USED(fmt, a, buf, p, q, s);
+		SET(s); SET(q); SET(p);
+		USED(fmt); USED(a); USED(buf); USED(p); USED(q); USED(s);
 		return;
 	}
 	q = buf;
@@ -2023,8 +2025,10 @@ drawcmap(void)
 void
 drawblankscreen(int blank)
 {
+#ifndef PICO_ON_DEVICE
 	int i, nc;
 	ulong *p;
+#endif
 
 	if(blank == sdraw.blanked)
 		return;
@@ -2034,6 +2038,9 @@ drawblankscreen(int blank)
 		qunlock(&sdraw);
 		return;
 	}
+#ifdef PICO_ON_DEVICE
+	blankscreen(blank);
+#else
 	p = sdraw.savemap;
 	nc = screenimage->depth > 8 ? 256 : 1<<screenimage->depth;
 
@@ -2053,6 +2060,7 @@ drawblankscreen(int blank)
 			setcolor(i, 0, 0, 0);
 		}
 	}
+#endif
 	sdraw.blanked = blank;
 	qunlock(&sdraw);
 }

@@ -22,6 +22,8 @@ void clockinit(void);
 uvlong getcpuid(void);
 char* getconf(char*);
 char* sdspipartconf(void);
+void screeninit(void);
+int psram_init(void);
 
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);

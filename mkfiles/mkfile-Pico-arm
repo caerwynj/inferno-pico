@@ -14,6 +14,8 @@ ASFLAGS=
 CC=		arm-none-eabi-gcc -c 
 CFLAGS=		-g\
 		-fno-builtin\
+		-ffunction-sections -fdata-sections\
+		-DPICO_ON_DEVICE=1\
 		-Wuninitialized -Wunused-variable -Wreturn-type\
 		-Wimplicit -Wbuiltin-declaration-mismatch\
 		-I$ROOT/Pico/arm/include\
