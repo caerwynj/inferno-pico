@@ -402,7 +402,11 @@ typedef struct {
 static struct {
 	Rendez r;
 	Dbgkey	*work;
+#ifdef PICO_ON_DEVICE
+	Dbgkey	keys[10];
+#else
 	Dbgkey	keys[50];
+#endif
 	int	nkeys;
 	int	on;
 } dbg;
@@ -643,7 +647,11 @@ enum{
 	Qjit,
 };
 
+#ifdef PICO_ON_DEVICE
+static const Dirtab consdir[]=
+#else
 static Dirtab consdir[]=
+#endif
 {
 	".",	{Qdir, 0, QTDIR},	0,		DMDIR|0555,
 	"cons",		{Qcons},	0,		0660,
@@ -771,13 +779,13 @@ consattach(char *spec)
 static Walkqid*
 conswalk(Chan *c, Chan *nc, char **name, int nname)
 {
-	return devwalk(c, nc, name, nname, consdir, nelem(consdir), devgen);
+	return devwalk(c, nc, name, nname, (Dirtab*)consdir, nelem(consdir), devgen);
 }
 
 static int
 consstat(Chan *c, uchar *dp, int n)
 {
-	return devstat(c, dp, n, consdir, nelem(consdir), devgen);
+	return devstat(c, dp, n, (Dirtab*)consdir, nelem(consdir), devgen);
 }
 
 static void
@@ -844,7 +852,7 @@ consopen(Chan *c, int omode)
 		}
 		break;
 	}
-	return devopen(c, omode, consdir, nelem(consdir), devgen);
+	return devopen(c, omode, (Dirtab*)consdir, nelem(consdir), devgen);
 }
 
 static void
@@ -902,7 +910,7 @@ consread(Chan *c, void *buf, long n, vlong offset)
 	o = up->env;
 	switch((ulong)c->qid.path){
 	case Qdir:
-		return devdirread(c, buf, n, consdir, nelem(consdir), devgen);
+		return devdirread(c, buf, n, (Dirtab*)consdir, nelem(consdir), devgen);
 	case Qsysctl:
 		return readstr(offset, buf, n, VERSION);
 	case Qcons:

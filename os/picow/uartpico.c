@@ -50,7 +50,6 @@ static void
 enable(Uart *uart, int ie)
 {
 	irq_set_exclusive_handler(UART0_IRQ, irq_handler);
-	irq_set_priority(UART0_IRQ, 0x40);
 	irq_set_enabled(UART0_IRQ, true);
 	uart_set_irq_enables(uart0, true, false);
 }
@@ -175,7 +174,7 @@ uartconsinit(void)
 	//gpio_set_function(0, GPIO_FUNC_UART);
 	//gpio_set_function(1, GPIO_FUNC_UART);
 	uart_set_hw_flow(uart0, false, false);
-	uart_set_fifo_enabled(uart0, false);
+	uart_set_fifo_enabled(uart0, true);
 	
 	if(!u->enabled)
 		(*u->phys->enable)(u, 0);

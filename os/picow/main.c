@@ -124,7 +124,7 @@ confinit(void)
 	conf.npage = conf.npage0 + conf.npage1;
 	conf.ialloc = (((conf.npage*(main_pool_pcnt))/100)/2)*BY2PG;
 
-	conf.nproc = 13 + ((conf.npage*BY2PG)/MB)*5;
+	conf.nproc = 15 + ((conf.npage*BY2PG)/MB)*5;
 	conf.nmach = 1;
 
 	active.machs = 1;

@@ -71,7 +71,7 @@ struct FPenv
 	ulong	status;
 	ulong   control;
 	ushort  fpistate;   /* emulated fp */
-	ulong   regs[8][3]; /* emulated fp */
+	ulong   regs[1];    /* unused on Cortex-M0+ */
 };
 
 struct FPU

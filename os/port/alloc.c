@@ -48,7 +48,7 @@ struct
 	3,
 	{
 #ifdef PICO_ON_DEVICE
-		{ "main",  0,	 4*1024*1024, 31,    4*1024, 15*256*1024 },
+		{ "main",  0,	 4*1024*1024, 31,   16*1024, 15*256*1024 },
 		{ "heap",  1,	16*1024*1024, 31,    4*1024, 15*1024*1024 },
 		{ "image", 2,	 8*1024*1024, 31,    8*1024, 15*512*1024 },
 #else
@@ -377,7 +377,28 @@ poolalloc(Pool *p, ulong asize)
 
 	p->nbrk++;
 	t = xalloc(alloc);
+#ifdef PICO_ON_DEVICE
+	if(t == nil){
+		int a2 = alloc / 2;
+		while(t == nil && a2 >= size+ldr+ldr){
+			p->arenasize -= alloc;
+			alloc = (a2 + p->quanta) & ~p->quanta;
+			if(alloc < size+ldr+ldr)
+				alloc = size+ldr+ldr;
+			p->arenasize += alloc;
+			t = xalloc(alloc);
+			a2 /= 2;
+		}
+		if(t == nil && alloc > size+ldr+ldr){
+			p->arenasize -= alloc;
+			alloc = size+ldr+ldr;
+			p->arenasize += alloc;
+			t = xalloc(alloc);
+		}
+	}
+#endif
 	if(t == nil) {
+		p->arenasize -= alloc;
 		p->nbrk--;
 		iunlock(&p->l);
 		print("xalloc returned nil: %d\n", alloc);

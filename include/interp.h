@@ -375,7 +375,11 @@ extern	REG	R;
 extern	String	snil;
 extern	void	(*optab[256])(void);
 extern	void	(*comvec)(void);
+#ifdef PICO_ON_DEVICE
+extern	void	(* const dec[])(void);
+#else
 extern	void	(*dec[])(void);
+#endif
 extern	Module*	modules;
 extern	int	mutator;
 extern	int	nprop;
@@ -389,7 +393,11 @@ extern	void		addrun(Prog*);
 extern	void		altdone(Alt*, Prog*, Channel*, int);
 extern	void		altgone(Prog*);
 extern	Array*		allocimgarray(Heap*, Heap*);
+#ifdef PICO_ON_DEVICE
+extern	Module*	builtinmod(char*, const void*, int);
+#else
 extern	Module*	builtinmod(char*, void*, int);
+#endif
 extern	void		cblock(Prog*);
 extern	void*		checktype(void*, Type*, char*, int);
 extern	void		cmovw(void*, void*);

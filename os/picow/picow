@@ -92,8 +92,8 @@ port
 
 code
 #	int kernel_pool_pcnt = 10;
-	ulong main_pool_pcnt = 75;
-	ulong heap_pool_pcnt = 17;
+	ulong main_pool_pcnt = 88;
+	ulong heap_pool_pcnt = 10;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 
@@ -136,6 +136,7 @@ root
 	/dis/netstat.dis
 	/dis/export.dis
 	/dis/listen.dis	/dis/tiny/listen.dis
+	/dis/rcpu.dis	/dis/tiny/rcpu.dis
 	/dis/fat.dis	/dis/tiny/fat.dis
 	/dis/drawtest.dis	/dis/tiny/drawtest.dis
 	/dis/styxlisten.dis

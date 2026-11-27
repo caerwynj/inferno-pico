@@ -1346,7 +1346,11 @@ skipslash(char *name)
 	return name;
 }
 
+#ifdef PICO_ON_DEVICE
+static const char isfrog[256]={
+#else
 char isfrog[256]={
+#endif
 	/*NUL*/	1, 1, 1, 1, 1, 1, 1, 1,
 	/*BKS*/	1, 1, 1, 1, 1, 1, 1, 1,
 	/*DLE*/	1, 1, 1, 1, 1, 1, 1, 1,

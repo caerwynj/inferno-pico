@@ -69,7 +69,11 @@ enum {
 	Maxtype6	= 137,
 };
 
+#ifdef PICO_ON_DEVICE
+static const char * const icmpnames6[Maxtype6+1] =
+#else
 char *icmpnames6[Maxtype6+1] =
+#endif
 {
 [EchoReply]		"EchoReply",
 [UnreachableV6]		"UnreachableV6",
