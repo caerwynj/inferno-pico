@@ -111,10 +111,10 @@ confinit(void)
 {
 	ulong base;
 	/*
-	 * Use SCRATCH_X (0x20040000..0x20041000) for kernel pages since core1 is
-	 * unused, keeping SCRATCH_Y (4 KB at 0x20041000..0x20042000) for main().
+	 * Keep SCRATCH_X (0x20040000..0x20041000) for Core 1's scheduler stack
+	 * and SCRATCH_Y (0x20041000..0x20042000) for Core 0's scheduler stack.
 	 */
-	conf.topofmem = (ulong)__StackTop - 4*KiB;
+	conf.topofmem = (ulong)__StackLimit;
 
 	base = PGROUND((ulong)end);
 	conf.base0 = base;
