@@ -105,9 +105,9 @@ prflush(void)
 {
 	ulong now;
 
-	now = m->ticks;
+	now = MACHP(0)->ticks;
 	while(serwrite==nil && consactive())
-		if(m->ticks - now >= HZ)
+		if(MACHP(0)->ticks - now >= HZ)
 			break;
 }
 
@@ -638,6 +638,9 @@ enum{
 	Qrandom,
 	Qnotquiterandom,
 	Qsysname,
+#ifdef PICO_ON_DEVICE
+	Qsysstat,
+#endif
 	Qtime,
 	Quser,
 	Qjit,
@@ -661,6 +664,9 @@ static Dirtab consdir[]=
 	"random",	{Qrandom},	0,		0444,
 	"notquiterandom", {Qnotquiterandom}, 0,	0444,
 	"sysname",	{Qsysname},	0,		0664,
+#ifdef PICO_ON_DEVICE
+	"sysstat",	{Qsysstat},	0,		0444,
+#endif
 	"time",		{Qtime},	0,		0664,
 	"user",		{Quser},	0,	0644,
 	"jit",		{Qjit},	0,	0666,
@@ -905,6 +911,22 @@ consread(Chan *c, void *buf, long n, vlong offset)
 		return devdirread(c, buf, n, consdir, nelem(consdir), devgen);
 	case Qsysctl:
 		return readstr(offset, buf, n, VERSION);
+#ifdef PICO_ON_DEVICE
+	case Qsysstat:
+	{
+		extern ulong intrcount[];
+		char sbuf[128];
+		char *p = sbuf, *e = sbuf + sizeof(sbuf);
+		int cpu;
+		for(cpu = 0; cpu < MAXMACH; cpu++){
+			if((active.machs & (1 << cpu)) == 0)
+				continue;
+			p = seprint(p, e, "cpu%d ticks %lud cs %lud intr %lud\n",
+				cpu, MACHP(cpu)->ticks, MACHP(cpu)->cs, intrcount[cpu]);
+		}
+		return readstr(offset, buf, n, sbuf);
+	}
+#endif
 	case Qcons:
 	case Qkeyboard:
 		qlock(&kbd.l);

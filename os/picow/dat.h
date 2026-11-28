@@ -11,7 +11,9 @@ enum { Mhz = 1000 * 1000 };
 #define MS2TMR(t)	((ulong)(((uvlong)(t)*CLOCKFREQ)/1000))
 #define US2TMR(t)	((ulong)(((uvlong)(t)*CLOCKFREQ)/1000000))
 
-#define MACHP(n)    (n == 0 ? (Mach*)(m) : (Mach*)0)
+#define cpuid()		((int)(*(volatile ulong*)0xd0000000))
+#define MACHP(n)	(machp[n])
+#define curmach()	(machp[cpuid()])
 
 typedef struct ISAConf ISAConf;
 typedef struct Lock Lock;
@@ -30,7 +32,7 @@ typedef struct Soc      Soc;
 
 struct Lock
 {
-	ulong   key;
+	volatile ulong   key;
 	ulong   sr;
 	ulong   pc;
 	int pri;
@@ -128,39 +130,17 @@ struct Mach
 	ulong   splpc;		/* pc of last caller to splhi */
 	int     machno;		/* physical id of processor */
 	Proc*   proc;		/* current process on this processor */
+	Proc*   externup;	/* per-core up pointer */
 	ulong   ticks;		/* of the clock since boot time */
+	ulong   cs;		/* context switches on this core */
 	Label   sched;		/* scheduler wakeup */
 	int	intr;
-	uvlong	fastclock;	/* last sampled value */
-	int     cpumhz;
 	ulong	cpuhz;
-	uvlong	cyclefreq;	/* Frequency of user readable cycle counter */
-	u32int	inidle;
-	u32int	idleticks;
-	MMMU mmmu;
-
-	/* vfp2 or vfp3 fpu */
-	int     havefp;
-	int     havefpvalid;
-	int     fpon;
-	int     fpconfiged;
-	int     fpnregs;
-	ulong   fpscr;                  /* sw copy */
-	int     fppid;                  /* pid of last fault */
-	uintptr fppc;                   /* addr of last fault */
-	int     fpcnt;                  /* how many consecutive at that addr */
-
-	/* stacks for exceptions */
-	ulong   fiqstack[5];
-	ulong   irqstack[5];
-	ulong   abtstack[5];
-	ulong   undstack[5];
-	ulong	sysstack[5];
 	int	stack[1];
 };
 
-extern Mach *m;
-extern Proc *up;
+extern Mach *machp[];
+#define up (curmach()->externup)
 
 struct
 {

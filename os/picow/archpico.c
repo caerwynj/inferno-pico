@@ -27,12 +27,15 @@ archpicolink(void)
 }
 
 void
-machinit()
+machinit(void)
 {
-	m->machno = 0;
-	m->ticks = 0;
-	m->cpuhz = clock_sys_freq();
-	
+	Mach *mp = curmach();
+	mp->machno = cpuid();
+	mp->proc = nil;
+	mp->externup = nil;
+	mp->ticks = 0;
+	mp->cs = 0;
+	mp->cpuhz = clock_sys_freq();
 }
 
 
@@ -63,8 +66,11 @@ _tas(ulong* lock)
 	 */
 	ulong l;
 	uint32_t irq = spin_lock_blocking(hw_lock);
+	__dmb();
 	l = *lock;
-	*lock = 1;
+	if(l == 0)
+		*lock = 1;
+	__dmb();
 	spin_unlock(hw_lock, irq);
 	return l;
 }
@@ -76,7 +82,7 @@ splhi(void)
 	ulong pc;
 	
 	pc = getcallerpc(0);
-	m->splpc = pc;
+	curmach()->splpc = pc;
 	return save_and_disable_interrupts();
 }
 
@@ -85,7 +91,7 @@ splx(int status)
 {
 	ulong pc;
 	pc = getcallerpc(0);
-	m->splpc = pc;
+	curmach()->splpc = pc;
 	restore_interrupts(status);
 }
 
@@ -122,10 +128,21 @@ getcpuid(void)
 }
 
 
+static Lock serlock;
+
 void 
 serputs(char *s, int n)
 {
+	int locked = 0;
+	if(islo() && getipsr() == 0){
+		lock(&serlock);
+		locked = 1;
+	}else if(canlock(&serlock)){
+		locked = 1;
+	}
 	printf("%.*s", n, s);
+	if(locked)
+		unlock(&serlock);
 }
 
 void
@@ -140,44 +157,43 @@ delay(int ms)
 	sleep_ms(ms);
 }
 
-vlong
-clockintr(long alarmid)
+static void
+timersettick(uint alarm_num)
+{
+	int r;
+
+	r = hardware_alarm_set_target(alarm_num, delayed_by_us(get_absolute_time(), 10000));
+	if(r == 1){
+		r = hardware_alarm_set_target(alarm_num, delayed_by_us(get_absolute_time(), 100000));
+		if(r == 1)
+			print("alarm %ud missed again\n", alarm_num);
+	}
+}
+
+static void
+clockintr(uint alarm_num)
 {
 	Ureg ureg;
 	
 	ureg.pc = getcallerpc(0);
-	timersettick();
+	timersettick(alarm_num);
 	timerintr(&ureg, 0);
 }
 
 void
 clockinit(void)
 {
-	/* add clockintr to the timer*/
-	hardware_alarm_claim(1);
-	hardware_alarm_set_callback(1, clockintr);
-	timersettick();
+	/* Core 0 uses hardware alarm 1; Core 1 uses hardware alarm 2 */
+	uint alarm_num = (cpuid() == 0) ? 1 : 2;
+	hardware_alarm_claim(alarm_num);
+	hardware_alarm_set_callback(alarm_num, clockintr);
+	timersettick(alarm_num);
 }
 
 void
 timerset(uvlong next)
 {
 	USED(next);
-}
-
-void
-timersettick()
-{
-	int r;
-	absolute_time_t t;
-
-	r = hardware_alarm_set_target(1, delayed_by_us(get_absolute_time(), 10000));
-	if(r == 1){
-		print("alarm target missed\n");
-		r = hardware_alarm_set_target(1, delayed_by_us(get_absolute_time(), 100000));
-		if(r == 1)
-			print("alarm missed again\n");
-	}
 }
 
 uvlong

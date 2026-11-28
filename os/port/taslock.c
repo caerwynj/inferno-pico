@@ -23,6 +23,14 @@ lock(Lock *l)
 	if(up == 0) {
 		if (_tas(&l->key) != 0) {
 			for(i=0; ; i++) {
+#ifdef PICO_ON_DEVICE
+				while(l->key != 0) {
+					if(++i >= 1000000) {
+						lockloop(l, pc);
+						break;
+					}
+				}
+#endif
 				if(_tas(&l->key) == 0)
 					break;
 				if (i >= 1000000) {
@@ -38,6 +46,21 @@ lock(Lock *l)
 	for(i=0; ; i++) {
 		if(_tas(&l->key) == 0)
 			break;
+#ifdef PICO_ON_DEVICE
+		if(conf.nmach > 1) {
+			while(l->key != 0) {
+				if(++i >= 1000000) {
+					lockloop(l, pc);
+					break;
+				}
+				if((i & 0x3fff) == 0x3fff && up->state == Running && islo() && getipsr() == 0) {
+					up->pc = pc;
+					sched();
+				}
+			}
+			continue;
+		}
+#endif
 		if (i >= 1000) {
 			lockloop(l, pc);
 			break;
@@ -102,12 +125,22 @@ unlock(Lock *l)
 		print("unlock: not locked: pc %lux\n", getcallerpc(&l));
 	p = l->pri;
 	l->pc = 0;
+#ifdef PICO_ON_DEVICE
+	coherence();
+#endif
 	l->key = 0;
 	coherence();
 	if(up){
 		up->pri = p;
+#ifdef PICO_ON_DEVICE
+		if(up->state == Running && islo() && getipsr() == 0 && (anyhigher() || up->delaysched)){
+			up->delaysched = 0;
+			sched();
+		}
+#else
 		if(up->state == Running && anyhigher())
 			sched();
+#endif
 	}
 }
 
@@ -120,6 +153,9 @@ iunlock(Lock *l)
 		print("iunlock: not locked: pc %lux\n", getcallerpc(&l));
 	sr = l->sr;
 	l->pc = 0;
+#ifdef PICO_ON_DEVICE
+	coherence();
+#endif
 	l->key = 0;
 	coherence();
 	splxpc(sr);

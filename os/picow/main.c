@@ -24,10 +24,9 @@ compile(Module *m, int size, Modlink *ml)
 }
 
 
-Mach machaddr;
+Mach machaddr[MAXMACH];
 Conf conf;
-Mach *m;
-Proc *up = 0;
+Mach *machp[MAXMACH];
 
 extern int main_pool_pcnt;
 extern int heap_pool_pcnt;
@@ -45,7 +44,8 @@ int main() {
 	char a[1];
 	int n;
 	
-	m = &machaddr;
+	for(n = 0; n < MAXMACH; n++)
+		machp[n] = &machaddr[n];
 	machinit();
 	
 	archinit();
@@ -81,7 +81,7 @@ int main() {
 
 	
 	print("\nARM %ld MHz id %8.8lux firmware: rev %d\n"
-		,m->cpuhz/Mhz, getcpuid(), rom_version() );   
+		,curmach()->cpuhz/Mhz, getcpuid(), rom_version() );   
 	printf("memory %lu\n", (SRAM_END - SRAM_BASE));
 	print("Inferno OS %s Vita Nuova\n", VERSION);
 	print("Ported to Raspberry Pi Pico (RP2040) by Caerwyn Jones\n\n");
@@ -188,6 +188,44 @@ netinit(void)
 	kclose(fd);
 }
 
+static volatile int core1ready;
+
+static void
+core1entry(void)
+{
+	splhi();
+	machinit();
+	timersinit();
+	clockinit();
+
+	lock(&active.l);
+	active.machs |= (1 << curmach()->machno);
+	conf.nmach = 2;
+	unlock(&active.l);
+
+	coherence();
+	core1ready = 1;
+	sev();
+
+	schedinit();
+}
+
+static void
+startcore1(void)
+{
+	int i;
+
+	core1ready = 0;
+	coherence();
+	multicore_launch_core1(core1entry);
+	for(i = 0; i < 1000 && !core1ready; i++)
+		delay(1);
+	if(core1ready)
+		print("smp: core 1 online (nmach=%lud, active=0x%x)\n", conf.nmach, active.machs);
+	else
+		print("smp: core 1 start timeout\n");
+}
+
 void
 init0(void)
 {
@@ -224,6 +262,8 @@ init0(void)
 		netinit();
 		poperror();
 	}
+
+	startcore1();
 
 	poperror();
 

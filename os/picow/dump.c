@@ -35,6 +35,7 @@ dumplongs(char *msg, ulong *v, int n)
 static void
 _dumpstack(Ureg *ureg)
 {
+	Mach *m = curmach();
 	ulong *v, *l;
 	ulong inst;
 	ulong *estack;
@@ -130,6 +131,7 @@ dumparound(uint addr)
 void
 dumpregs(Ureg* ureg)
 {
+	Mach *m = curmach();
 	print("TRAP: %d", ureg->type);
 //	if((ureg->psr & PsrMask) != PsrMsvc)
 //		print(" in %s", trapname(ureg->psr));

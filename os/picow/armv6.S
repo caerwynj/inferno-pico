@@ -80,8 +80,17 @@ FN(getpc):
 
 	
 FN(coherence):
-	isb
 	dsb
+	isb
+	RET
+
+FN(sev):
+	dsb
+	sev
+	RET
+
+FN(getipsr):
+	mrs r0, ipsr
 	RET
 	
 FN(spllo):
@@ -90,7 +99,7 @@ FN(spllo):
 
 FN(idlehands):
 	cpsie i
-	wfi
+	wfe
 	RET
 	
 	
