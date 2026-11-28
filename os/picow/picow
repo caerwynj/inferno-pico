@@ -41,6 +41,7 @@ misc
 	psram_pico
 	lcd_pico
 	kbd_pico
+	usb_mouse_pico
 
 lib
 	interp

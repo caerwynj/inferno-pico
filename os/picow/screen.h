@@ -36,8 +36,9 @@ extern void	cursormode(int);
 /* devdraw.c */
 extern int	drawactiveclients(void);
 
-/* kbd_pico.c */
+/* kbd_pico.c & usb_mouse_pico.c */
 extern void	picocalc_kbd_poll(void);
+extern void	usb_mouse_poll(void);
 
 /* lcd_pico.c */
 extern int	lcd_pico_init(void);

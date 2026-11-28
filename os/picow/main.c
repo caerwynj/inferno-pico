@@ -78,6 +78,7 @@ int main() {
 	printinit();
 	screeninit();
 	picocalc_kbd_init();
+	usb_mouse_init();
 	//trapinit();
 	//swcursorinit();
 

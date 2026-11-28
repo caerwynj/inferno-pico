@@ -318,8 +318,9 @@ screenconsproc(void *arg)
 
 	USED(arg);
 	for(;;){
-		tsleep(&conrend, conhasdata, nil, 15);
+		tsleep(&conrend, conhasdata, nil, 10);
 		picocalc_kbd_poll();
+		usb_mouse_poll();
 		for(;;){
 			n = 0;
 			ilock(&conlock);
