@@ -1,6 +1,16 @@
 /*
- * RP2040 hardware SPI0 microSD card block driver for Raspberry Pi Pico W
- * Pinout (PicoCalc): GP16=MISO (RX), GP17=CS, GP18=SCK, GP19=MOSI (TX)
+ * Bit-banged SIO SPI microSD card block driver for Pimoroni Pico VGA Demo Base.
+ *
+ * Pinout (from Pico SDK boards/vgaboard.h):
+ *   GP5  = SD_CLK  (shared position in VGA bus, NOT claimed by VGA PIO1)
+ *   GP18 = SD_CMD  (MOSI)
+ *   GP19 = SD_DAT0 (MISO)
+ *   GP20 = SD_DAT1 (pulled high in SPI mode)
+ *   GP21 = SD_DAT2 (pulled high in SPI mode)
+ *   GP22 = SD_DAT3 (CS)
+ *
+ * These pins are not on RP2040 hardware SPI0/SPI1 alternate functions, so we
+ * drive SPI Mode 0 (CPOL=0, CPHA=0, MSB-first) via direct SIO registers.
  */
 
 #include <stdint.h>
@@ -10,17 +20,20 @@
 
 #include "pico.h"
 #include "gpio.h"
-#include "spi.h"
 #include "timer.h"
+#include "hardware_structs/sio.h"
 
-#define SD_SPI_PORT	spi0
-#define SD_PIN_MISO	16
-#define SD_PIN_CS	17
-#define SD_PIN_SCK	18
-#define SD_PIN_MOSI	19
+#define SD_PIN_SCK	5
+#define SD_PIN_MOSI	18
+#define SD_PIN_MISO	19
+#define SD_PIN_DAT1	20
+#define SD_PIN_DAT2	21
+#define SD_PIN_CS	22
 
-#define SD_INIT_BAUD	400000u
-#define SD_RUN_BAUD	12000000u
+#define SD_MASK_SCK	(1u << SD_PIN_SCK)
+#define SD_MASK_MOSI	(1u << SD_PIN_MOSI)
+#define SD_MASK_MISO	(1u << SD_PIN_MISO)
+#define SD_MASK_CS	(1u << SD_PIN_CS)
 
 /* SD SPI commands */
 #define CMD0	0	/* GO_IDLE_STATE */
@@ -41,26 +54,91 @@
 
 static int g_hw_inited = 0;
 static int g_sdhc = 0;
-static uint32_t g_baud = 0;
+static int g_slow = 1;
+static uint32_t g_baud = 250000u;
 
 static inline void
 cs_high(void)
 {
-	gpio_put(SD_PIN_CS, 1);
+	sio_hw->gpio_set = SD_MASK_CS;
 }
 
 static inline void
 cs_low(void)
 {
-	gpio_put(SD_PIN_CS, 0);
+	sio_hw->gpio_clr = SD_MASK_CS;
 }
 
 static uint8_t
+spi_xfer_slow(uint8_t tx)
+{
+	uint8_t rx = 0;
+	for(int i = 7; i >= 0; i--){
+		if(tx & (1u << i))
+			sio_hw->gpio_set = SD_MASK_MOSI;
+		else
+			sio_hw->gpio_clr = SD_MASK_MOSI;
+		busy_wait_us(2);
+		sio_hw->gpio_set = SD_MASK_SCK;
+		busy_wait_us(2);
+		rx = (uint8_t)((rx << 1) | ((sio_hw->gpio_in & SD_MASK_MISO) ? 1u : 0u));
+		sio_hw->gpio_clr = SD_MASK_SCK;
+	}
+	return rx;
+}
+
+static uint8_t
+spi_xfer_fast(uint8_t tx)
+{
+	uint8_t rx = 0;
+	for(int i = 0; i < 8; i++){
+		if(tx & 0x80)
+			sio_hw->gpio_set = SD_MASK_MOSI;
+		else
+			sio_hw->gpio_clr = SD_MASK_MOSI;
+		tx <<= 1;
+		__asm volatile("nop; nop");
+		sio_hw->gpio_set = SD_MASK_SCK;
+		__asm volatile("nop; nop");
+		rx = (uint8_t)((rx << 1) | ((sio_hw->gpio_in & SD_MASK_MISO) ? 1u : 0u));
+		sio_hw->gpio_clr = SD_MASK_SCK;
+	}
+	return rx;
+}
+
+static inline uint8_t
 spi_xfer(uint8_t tx)
 {
-	uint8_t rx = 0xFF;
-	spi_write_read_blocking(SD_SPI_PORT, &tx, &rx, 1);
-	return rx;
+	return g_slow ? spi_xfer_slow(tx) : spi_xfer_fast(tx);
+}
+
+static void
+spi_write_buf(const uint8_t *buf, size_t len)
+{
+	for(size_t i = 0; i < len; i++)
+		spi_xfer(buf[i]);
+}
+
+static void
+spi_read_buf(uint8_t *buf, size_t len)
+{
+	if(!g_slow){
+		sio_hw->gpio_set = SD_MASK_MOSI;
+		for(size_t i = 0; i < len; i++){
+			uint8_t rx = 0;
+			for(int b = 0; b < 8; b++){
+				sio_hw->gpio_set = SD_MASK_SCK;
+				__asm volatile("nop; nop");
+				rx = (uint8_t)((rx << 1) | ((sio_hw->gpio_in & SD_MASK_MISO) ? 1u : 0u));
+				sio_hw->gpio_clr = SD_MASK_SCK;
+				__asm volatile("nop; nop");
+			}
+			buf[i] = rx;
+		}
+		return;
+	}
+	for(size_t i = 0; i < len; i++)
+		buf[i] = spi_xfer(0xFF);
 }
 
 static void
@@ -106,7 +184,7 @@ sd_send_cmd_raw(uint8_t cmd, uint32_t arg, uint8_t crc)
 	frame[4] = (uint8_t)(arg);
 	frame[5] = crc;
 
-	spi_write_blocking(SD_SPI_PORT, frame, 6);
+	spi_write_buf(frame, 6);
 
 	if(cmd == CMD12)
 		spi_xfer(0xFF);
@@ -143,7 +221,7 @@ sd_recv_datablock(uint8_t *buf, size_t len)
 	if(token != 0xFE)
 		return -1;
 
-	spi_read_blocking(SD_SPI_PORT, 0xFF, buf, len);
+	spi_read_buf(buf, len);
 	/* discard 16-bit CRC */
 	spi_xfer(0xFF);
 	spi_xfer(0xFF);
@@ -160,8 +238,8 @@ sd_send_datablock(const uint8_t *buf, uint8_t token)
 		return -1;
 
 	spi_xfer(token);
-	spi_write_blocking(SD_SPI_PORT, buf, 512);
-	spi_write_blocking(SD_SPI_PORT, crc, 2);
+	spi_write_buf(buf, 512);
+	spi_write_buf(crc, 2);
 
 	resp = spi_xfer(0xFF);
 	if((resp & 0x1F) != 0x05)
@@ -178,19 +256,33 @@ sdspi_hw_init(void)
 	if(g_hw_inited)
 		return 0;
 
+	/* GP5 = SD_CLK, GP18 = SD_CMD(MOSI), GP19 = SD_DAT0(MISO), GP22 = SD_DAT3(CS) */
+	gpio_init(SD_PIN_SCK);
+	gpio_set_dir(SD_PIN_SCK, GPIO_OUT);
+	sio_hw->gpio_clr = SD_MASK_SCK;
+
+	gpio_init(SD_PIN_MOSI);
+	gpio_set_dir(SD_PIN_MOSI, GPIO_OUT);
+	sio_hw->gpio_set = SD_MASK_MOSI;
+	gpio_pull_up(SD_PIN_MOSI);
+
+	gpio_init(SD_PIN_MISO);
+	gpio_set_dir(SD_PIN_MISO, GPIO_IN);
+	gpio_pull_up(SD_PIN_MISO);
+
 	gpio_init(SD_PIN_CS);
 	gpio_set_dir(SD_PIN_CS, GPIO_OUT);
 	cs_high();
+	gpio_pull_up(SD_PIN_CS);
 
-	g_baud = spi_init(SD_SPI_PORT, SD_INIT_BAUD);
-	spi_set_format(SD_SPI_PORT, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+	/* Keep unused SDIO lines DAT1/DAT2 pulled high in SPI mode */
+	gpio_init(SD_PIN_DAT1);
+	gpio_set_dir(SD_PIN_DAT1, GPIO_IN);
+	gpio_pull_up(SD_PIN_DAT1);
 
-	gpio_set_function(SD_PIN_MISO, GPIO_FUNC_SPI);
-	gpio_set_function(SD_PIN_SCK, GPIO_FUNC_SPI);
-	gpio_set_function(SD_PIN_MOSI, GPIO_FUNC_SPI);
-
-	gpio_pull_up(SD_PIN_MISO);
-	gpio_pull_up(SD_PIN_MOSI);
+	gpio_init(SD_PIN_DAT2);
+	gpio_set_dir(SD_PIN_DAT2, GPIO_IN);
+	gpio_pull_up(SD_PIN_DAT2);
 
 	g_hw_inited = 1;
 	return 0;
@@ -208,14 +300,13 @@ sdspi_hw_card_init(uint32_t *sectors_out, int *sdhc_out, uint8_t cid_out[16], ui
 
 	sdspi_hw_init();
 	g_sdhc = 0;
-
-	/* Drop to <= 400 kHz for card identification */
-	g_baud = spi_set_baudrate(SD_SPI_PORT, SD_INIT_BAUD);
+	g_slow = 1;
+	g_baud = 250000u;
 
 	/* At least 74 clock pulses with CS and MOSI high */
 	cs_high();
 	memset(dummy, 0xFF, sizeof(dummy));
-	spi_write_blocking(SD_SPI_PORT, dummy, sizeof(dummy));
+	spi_write_buf(dummy, sizeof(dummy));
 
 	/* CMD0: GO_IDLE_STATE */
 	r1 = 0xFF;
@@ -235,70 +326,62 @@ sdspi_hw_card_init(uint32_t *sectors_out, int *sdhc_out, uint8_t cid_out[16], ui
 	cs_low();
 	r1 = sd_cmd(CMD8, 0x000001AAu, 0x87);
 	if(r1 == R1_IDLE){
-		spi_read_blocking(SD_SPI_PORT, 0xFF, r7, 4);
+		spi_read_buf(r7, 4);
 		sd_deselect();
 		if((r7[2] & 0x0F) == 0x01 && r7[3] == 0xAA)
 			v2 = 1;
 		else
-			return -2;
-	} else {
+			return -1;
+	}else{
 		sd_deselect();
-		v2 = 0;
 	}
 
-	/* Wait for card to leave idle via ACMD41 (or CMD1 fallback for v1/MMC) */
+	/* ACMD41 (or CMD1 fallback) until card leaves idle state */
 	deadline = time_us_64() + 1500000;
-	r1 = 0xFF;
+	r1 = R1_IDLE;
 	while(time_us_64() < deadline){
 		cs_low();
 		r1 = sd_cmd(CMD55, 0, 0x65);
 		sd_deselect();
-		if(r1 <= R1_IDLE){
+		if(r1 <= 1){
 			cs_low();
 			r1 = sd_cmd(ACMD41, v2 ? 0x40000000u : 0u, v2 ? 0x77 : 0xE5);
 			sd_deselect();
 			if(r1 == 0x00)
 				break;
-		} else if(!v2){
-			/* Fallback to CMD1 for MMC */
-			cs_low();
-			r1 = sd_cmd(CMD1, 0, 0xF9);
-			sd_deselect();
-			if(r1 == 0x00)
-				break;
 		}
-		busy_wait_us(2000);
+		busy_wait_us(10000);
 	}
 	if(r1 != 0x00)
-		return -3;
+		return -1;
 
-	/* CMD58: READ_OCR to determine CCS (SDHC/SDXC vs SDSC) */
+	/* CMD58: READ_OCR (check CCS bit 30 for SDHC/SDXC) */
 	if(v2){
 		cs_low();
 		r1 = sd_cmd(CMD58, 0, 0xFD);
 		if(r1 == 0x00){
-			spi_read_blocking(SD_SPI_PORT, 0xFF, ocr, 4);
+			spi_read_buf(ocr, 4);
 			if(ocr[0] & 0x40)
 				g_sdhc = 1;
 		}
 		sd_deselect();
 	}
 
-	/* Ensure 512-byte block length for SDSC cards */
+	/* Force 512-byte block length for SDSC cards */
 	if(!g_sdhc){
 		cs_low();
 		r1 = sd_cmd(CMD16, 512, 0x15);
 		sd_deselect();
 		if(r1 != 0x00)
-			return -4;
+			return -1;
 	}
 
-	/* CMD9: SEND_CSD to determine card sector count */
+	/* CMD9: SEND_CSD to compute sector count */
 	cs_low();
 	r1 = sd_cmd(CMD9, 0, 0xAF);
 	if(r1 != 0x00 || sd_recv_datablock(csd, 16) < 0){
 		sd_deselect();
-		return -5;
+		return -1;
 	}
 	sd_deselect();
 
@@ -308,7 +391,7 @@ sdspi_hw_card_init(uint32_t *sectors_out, int *sdhc_out, uint8_t cid_out[16], ui
 				| ((uint32_t)csd[8] << 8)
 				| (uint32_t)csd[9];
 		sectors = (c_size + 1u) * 1024u;
-	} else {
+	}else{
 		/* CSD Version 1.0 (SDSC) */
 		uint32_t read_bl_len = csd[5] & 0x0F;
 		uint32_t c_size = ((uint32_t)(csd[6] & 0x03) << 10)
@@ -330,8 +413,9 @@ sdspi_hw_card_init(uint32_t *sectors_out, int *sdhc_out, uint8_t cid_out[16], ui
 		sd_deselect();
 	}
 
-	/* Ramp up SPI clock for data transfers */
-	g_baud = spi_set_baudrate(SD_SPI_PORT, SD_RUN_BAUD);
+	/* Ramp up to fast SIO SPI for data transfers */
+	g_slow = 0;
+	g_baud = 6000000u;
 
 	if(sectors_out)
 		*sectors_out = sectors;

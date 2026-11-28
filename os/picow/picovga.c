@@ -1,0 +1,378 @@
+/*
+ * 80x30 PIO1 + DMA VGA text console (640x480 @ 60Hz) for Pimoroni Pico VGA Demo Base.
+ *
+ * Pinout (Pico SDK boards/vgaboard.h):
+ *   GP0..GP4   = Red [4:0]
+ *   GP5        = SD_CLK (NEVER claimed by VGA PIO1!)
+ *   GP6..GP10  = Green [4:0]
+ *   GP11..GP15 = Blue [4:0]
+ *   GP16       = HSYNC (active low)
+ *   GP17       = VSYNC (active low)
+ *
+ * Architecture:
+ *   - Uses PIO1 exclusively (leaving PIO0 free for CYW43 Wi-Fi).
+ *   - SM0 (HSYNC, 8 instrs): 25 MHz (clkdiv 5), 800 pixels/line (640+16+96+48).
+ *   - SM1 (VSYNC, 14 instrs): 125 MHz, 525 lines/frame (480+10+2+33).
+ *   - SM2 (RGB,   9 instrs): 125 MHz, 5 cycles/pixel = 25 MHz, 1-bit pixel
+ *     input (20 x 32-bit words = 80 bytes/scanline) driving all 15 VGA RGB
+ *     pins (GP5 masked off via GPIO FUNCSEL and pindir mask 0xFFDF).
+ *   - Total PIO1 instructions: 31 / 32.
+ *   - Total SRAM: ~2.6 KB (80x30 text grid + 2x80 byte ping-pong line buffer).
+ */
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+
+#include "pico.h"
+#include "gpio.h"
+#include "pio.h"
+#include "pio_instructions.h"
+#include "dma.h"
+#include "irq.h"
+#include "clocks.h"
+#include "hardware_regs/intctrl.h"
+#include "font8x16.h"
+
+#define VGA_COLS      80
+#define VGA_ROWS      30
+#define VGA_HEIGHT    480
+#define VGA_LINE_U32  20u   /* 80 bytes = 640 pixels (1 bpp) */
+
+#define VGA_PIN_HSYNC 16
+#define VGA_PIN_VSYNC 17
+
+/* All 15 RGB pins GP0..4, GP6..10, GP11..15 — bit 5 (GP5 = SD_CLK) excluded */
+#define VGA_RGB_MASK  0xFFDFu
+
+static uint8_t textbuf[VGA_ROWS][VGA_COLS];
+static uint32_t linebuf[2][VGA_LINE_U32];
+
+static volatile int cur_row = 0;
+static volatile int cur_col = 0;
+static volatile int g_vga_inited = 0;
+
+/* ANSI CSI parser state */
+static int esc_state = 0;
+static int esc_p1 = 0, esc_p2 = 0, esc_has_p2 = 0;
+
+/* DMA scanline ping-pong state */
+static int g_dma_chan = -1;
+static volatile int g_ready_buf = 1;
+static volatile uint32_t g_render_line = 2;
+
+static void __attribute__((section(".time_critical.vga")))
+render_scanline(uint32_t line, uint32_t *dst32)
+{
+	uint8_t *dst = (uint8_t *)dst32;
+	uint32_t row = line >> 4;
+	uint32_t sub = line & 15u;
+	const uint8_t *trow = textbuf[row];
+	int show_cur = ((int)row == cur_row && sub >= 12u);
+	int ccol = cur_col;
+
+	for(int col = 0; col < VGA_COLS; col++){
+		uint8_t ch = trow[col];
+		uint8_t bits;
+		if(ch < 0x20 || ch > 0x7F)
+			ch = ' ';
+		bits = font8x16[ch - 0x20][sub];
+		if(show_cur && col == ccol)
+			bits ^= 0xFFu;
+		dst[col] = bits;
+	}
+}
+
+static void __attribute__((section(".time_critical.vga")))
+vga_dma_irq_handler(void)
+{
+	uint32_t mask = 1u << (uint32_t)g_dma_chan;
+	if((dma_hw->ints1 & mask) == 0)
+		return;
+	dma_hw->ints1 = mask;
+
+	/* Kick the already-rendered buffer immediately so TX FIFO never underruns */
+	int send_buf = g_ready_buf;
+	dma_channel_set_read_addr(g_dma_chan, linebuf[send_buf], true);
+
+	int fill_buf = send_buf ^ 1;
+	g_ready_buf = fill_buf;
+
+	uint32_t line = g_render_line;
+	g_render_line = (line + 1u >= VGA_HEIGHT) ? 0u : (line + 1u);
+
+	render_scanline(line, linebuf[fill_buf]);
+}
+
+static void
+vga_clear(void)
+{
+	memset(textbuf, ' ', sizeof(textbuf));
+	cur_row = 0;
+	cur_col = 0;
+}
+
+static void
+vga_scroll(void)
+{
+	memmove(textbuf[0], textbuf[1], (VGA_ROWS - 1) * VGA_COLS);
+	memset(textbuf[VGA_ROWS - 1], ' ', VGA_COLS);
+	cur_row = VGA_ROWS - 1;
+}
+
+static void
+vga_newline(void)
+{
+	cur_col = 0;
+	cur_row++;
+	if(cur_row >= VGA_ROWS)
+		vga_scroll();
+}
+
+static void
+vga_putc_raw(uint8_t c)
+{
+	if(esc_state == 1){
+		if(c == '['){
+			esc_state = 2;
+			esc_p1 = 0;
+			esc_p2 = 0;
+			esc_has_p2 = 0;
+			return;
+		}
+		esc_state = 0;
+	}else if(esc_state == 2){
+		if(c >= '0' && c <= '9'){
+			if(!esc_has_p2)
+				esc_p1 = esc_p1 * 10 + (c - '0');
+			else
+				esc_p2 = esc_p2 * 10 + (c - '0');
+			return;
+		}
+		if(c == ';'){
+			esc_has_p2 = 1;
+			return;
+		}
+		esc_state = 0;
+		if(c == 'J' && esc_p1 == 2){
+			vga_clear();
+		}else if(c == 'H' || c == 'f'){
+			int r = (esc_p1 > 0) ? (esc_p1 - 1) : 0;
+			int col = (esc_p2 > 0) ? (esc_p2 - 1) : 0;
+			if(r >= VGA_ROWS) r = VGA_ROWS - 1;
+			if(col >= VGA_COLS) col = VGA_COLS - 1;
+			cur_row = r;
+			cur_col = col;
+		}else if(c == 'K'){
+			for(int i = cur_col; i < VGA_COLS; i++)
+				textbuf[cur_row][i] = ' ';
+		}
+		return;
+	}
+
+	switch(c){
+	case 0x1B:
+		esc_state = 1;
+		return;
+	case '\r':
+		cur_col = 0;
+		return;
+	case '\n':
+		vga_newline();
+		return;
+	case '\b':
+	case 0x7F:
+		if(cur_col > 0){
+			cur_col--;
+			textbuf[cur_row][cur_col] = ' ';
+		}
+		return;
+	case '\t':
+		cur_col = (cur_col + 8) & ~7;
+		if(cur_col >= VGA_COLS)
+			vga_newline();
+		return;
+	case '\f':
+		vga_clear();
+		return;
+	default:
+		if(c < 0x20)
+			return;
+		if(cur_col >= VGA_COLS)
+			vga_newline();
+		textbuf[cur_row][cur_col++] = c;
+		if(cur_col >= VGA_COLS)
+			vga_newline();
+		return;
+	}
+}
+
+void
+vga_puts(char *s, int n)
+{
+	if(!g_vga_inited || s == NULL || n <= 0)
+		return;
+	for(int i = 0; i < n; i++)
+		vga_putc_raw((uint8_t)s[i]);
+}
+
+static void
+pio_sm_preload_isr(PIO pio, uint sm, uint32_t val)
+{
+	pio_sm_put(pio, sm, val);
+	pio_sm_exec(pio, sm, pio_encode_pull(false, false));
+	pio_sm_exec(pio, sm, pio_encode_mov(pio_isr, pio_osr));
+}
+
+void
+vga_init(void)
+{
+	if(g_vga_inited)
+		return;
+
+	vga_clear();
+
+	/* Configure VGA RGB pins (skipping GP5 = SD_CLK!) + HSYNC/VSYNC for PIO1 */
+	for(uint pin = 0; pin < 16; pin++){
+		if(VGA_RGB_MASK & (1u << pin)){
+			pio_gpio_init(pio1, pin);
+			gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_4MA);
+			gpio_set_slew_rate(pin, GPIO_SLEW_RATE_FAST);
+		}
+	}
+	pio_gpio_init(pio1, VGA_PIN_HSYNC);
+	pio_gpio_init(pio1, VGA_PIN_VSYNC);
+	gpio_set_slew_rate(VGA_PIN_HSYNC, GPIO_SLEW_RATE_FAST);
+	gpio_set_slew_rate(VGA_PIN_VSYNC, GPIO_SLEW_RATE_FAST);
+
+	/* Claim SM0 (HSYNC), SM1 (VSYNC), SM2 (RGB) on PIO1 */
+	pio_sm_claim(pio1, 0);
+	pio_sm_claim(pio1, 1);
+	pio_sm_claim(pio1, 2);
+
+	/* ---------------- SM0: HSYNC (8 instructions @ 0..7) ---------------- */
+	uint off0 = 0;
+	uint16_t hsync_prog[8];
+	hsync_prog[0] = (uint16_t)pio_encode_irq_set(false, 1);                      /* start of line */
+	hsync_prog[1] = (uint16_t)pio_encode_mov(pio_x, pio_isr);                    /* x = 653 */
+	hsync_prog[2] = (uint16_t)pio_encode_jmp_x_dec(off0 + 2);                    /* 654 cycles -> 656 total active+FP */
+	hsync_prog[3] = (uint16_t)(pio_encode_set(pio_pins, 0) | pio_encode_delay(31)); /* 32 HSYNC low */
+	hsync_prog[4] = (uint16_t)(pio_encode_nop()            | pio_encode_delay(31)); /* 32 HSYNC low */
+	hsync_prog[5] = (uint16_t)(pio_encode_nop()            | pio_encode_delay(31)); /* 32 HSYNC low = 96 */
+	hsync_prog[6] = (uint16_t)(pio_encode_set(pio_pins, 1) | pio_encode_delay(23)); /* 24 BP high */
+	hsync_prog[7] = (uint16_t)(pio_encode_nop()            | pio_encode_delay(23)); /* 24 BP high = 48 */
+
+	for(uint i = 0; i < 8; i++)
+		pio1->instr_mem[off0 + i] = hsync_prog[i];
+
+	pio_sm_config c0 = pio_get_default_sm_config();
+	sm_config_set_set_pins(&c0, VGA_PIN_HSYNC, 1);
+	sm_config_set_wrap(&c0, off0, off0 + 7);
+	/* 125 MHz / 5 = 25.000 MHz pixel clock (integer divider, no float!) */
+	uint32_t sys_hz = clock_get_hz(clk_sys);
+	uint16_t div_int = (uint16_t)(sys_hz / 25000000u);
+	uint8_t  div_frac = (uint8_t)(((sys_hz % 25000000u) * 256u) / 25000000u);
+	if(div_int < 1)
+		div_int = 1;
+	sm_config_set_clkdiv_int_frac(&c0, div_int, div_frac);
+	pio_sm_init(pio1, 0, off0, &c0);
+	pio_sm_set_consecutive_pindirs(pio1, 0, VGA_PIN_HSYNC, 1, true);
+	pio_sm_exec(pio1, 0, pio_encode_set(pio_pins, 1));
+	pio_sm_preload_isr(pio1, 0, 653u);
+
+	/* ---------------- SM1: VSYNC (14 instructions @ 8..21) -------------- */
+	uint off1 = 8;
+	uint16_t vsync_prog[14];
+	vsync_prog[0]  = (uint16_t)(pio_encode_mov(pio_x, pio_isr)           | pio_encode_sideset(1, 1));
+	vsync_prog[1]  = (uint16_t)(pio_encode_wait_irq(true, false, 1)      | pio_encode_sideset(1, 1));
+	vsync_prog[2]  = (uint16_t)(pio_encode_irq_set(false, 0)             | pio_encode_sideset(1, 1));
+	vsync_prog[3]  = (uint16_t)(pio_encode_jmp_x_dec(off1 + 1)           | pio_encode_sideset(1, 1));
+	vsync_prog[4]  = (uint16_t)(pio_encode_set(pio_x, 9)                 | pio_encode_sideset(1, 1));
+	vsync_prog[5]  = (uint16_t)(pio_encode_wait_irq(true, false, 1)      | pio_encode_sideset(1, 1));
+	vsync_prog[6]  = (uint16_t)(pio_encode_jmp_x_dec(off1 + 5)           | pio_encode_sideset(1, 1));
+	vsync_prog[7]  = (uint16_t)(pio_encode_wait_irq(true, false, 1)      | pio_encode_sideset(1, 1));
+	vsync_prog[8]  = (uint16_t)(pio_encode_nop()                         | pio_encode_sideset(1, 0));
+	vsync_prog[9]  = (uint16_t)(pio_encode_wait_irq(true, false, 1)      | pio_encode_sideset(1, 0));
+	vsync_prog[10] = (uint16_t)(pio_encode_wait_irq(true, false, 1)      | pio_encode_sideset(1, 0));
+	vsync_prog[11] = (uint16_t)(pio_encode_set(pio_x, 31)                | pio_encode_sideset(1, 1));
+	vsync_prog[12] = (uint16_t)(pio_encode_wait_irq(true, false, 1)      | pio_encode_sideset(1, 1));
+	vsync_prog[13] = (uint16_t)(pio_encode_jmp_x_dec(off1 + 12)          | pio_encode_sideset(1, 1));
+
+	for(uint i = 0; i < 14; i++)
+		pio1->instr_mem[off1 + i] = vsync_prog[i];
+
+	pio_sm_config c1 = pio_get_default_sm_config();
+	sm_config_set_sideset(&c1, 1, false, false);
+	sm_config_set_sideset_pins(&c1, VGA_PIN_VSYNC);
+	sm_config_set_wrap(&c1, off1, off1 + 13);
+	sm_config_set_clkdiv_int_frac(&c1, 1, 0);
+	pio_sm_init(pio1, 1, off1, &c1);
+	pio_sm_set_consecutive_pindirs(pio1, 1, VGA_PIN_VSYNC, 1, true);
+	pio_sm_preload_isr(pio1, 1, 479u);
+
+	/* ---------------- SM2: RGB (9 instructions @ 22..30) ---------------- */
+	uint off2 = 22;
+	uint16_t rgb_prog[9];
+	rgb_prog[0] = (uint16_t)pio_encode_wait_irq(true, false, 0);                 /* wait for active line */
+	rgb_prog[1] = (uint16_t)pio_encode_mov(pio_y, pio_isr);                      /* y = 639 */
+	rgb_prog[2] = (uint16_t)pio_encode_out(pio_x, 1);                            /* 1 cyc: pull 1 bit */
+	rgb_prog[3] = (uint16_t)pio_encode_jmp_not_x(off2 + 6);                      /* 1 cyc: branch if 0 */
+	rgb_prog[4] = (uint16_t)pio_encode_mov_not(pio_pins, pio_null);              /* 1 cyc: white */
+	rgb_prog[5] = (uint16_t)(pio_encode_jmp_y_dec(off2 + 2) | pio_encode_delay(1)); /* 2 cyc -> 5 total */
+	rgb_prog[6] = (uint16_t)pio_encode_mov(pio_pins, pio_null);                  /* 1 cyc: black */
+	rgb_prog[7] = (uint16_t)(pio_encode_jmp_y_dec(off2 + 2) | pio_encode_delay(1)); /* 2 cyc -> 5 total */
+	rgb_prog[8] = (uint16_t)pio_encode_mov(pio_pins, pio_null);                  /* blank after active */
+
+	for(uint i = 0; i < 9; i++)
+		pio1->instr_mem[off2 + i] = rgb_prog[i];
+
+	pio_sm_config c2 = pio_get_default_sm_config();
+	sm_config_set_out_pins(&c2, 0, 16);
+	sm_config_set_out_shift(&c2, false, true, 32); /* shift left (MSB first), autopull 32 */
+	sm_config_set_fifo_join(&c2, PIO_FIFO_JOIN_TX);
+	sm_config_set_wrap(&c2, off2, off2 + 8);
+	sm_config_set_clkdiv_int_frac(&c2, 1, 0);
+	pio_sm_init(pio1, 2, off2, &c2);
+	/* Only enable pindirs on VGA RGB pins (mask 0xFFDF skips GP5 = SD_CLK!) */
+	pio_sm_set_pindirs_with_mask(pio1, 2, VGA_RGB_MASK, VGA_RGB_MASK);
+	pio_sm_exec(pio1, 2, pio_encode_mov(pio_pins, pio_null));
+	pio_sm_preload_isr(pio1, 2, 639u);
+
+	/* Pre-render lines 0 and 1 */
+	render_scanline(0, linebuf[0]);
+	render_scanline(1, linebuf[1]);
+	g_ready_buf = 1;
+	g_render_line = 2;
+
+	/* Configure DMA channel -> PIO1 SM2 TX FIFO with hardware byte-swap */
+	g_dma_chan = dma_claim_unused_channel(true);
+	dma_channel_config dcfg = dma_channel_get_default_config(g_dma_chan);
+	channel_config_set_transfer_data_size(&dcfg, DMA_SIZE_32);
+	channel_config_set_read_increment(&dcfg, true);
+	channel_config_set_write_increment(&dcfg, false);
+	channel_config_set_bswap(&dcfg, true);
+	channel_config_set_dreq(&dcfg, pio_get_dreq(pio1, 2, true));
+
+	dma_channel_configure(
+		g_dma_chan,
+		&dcfg,
+		&pio1->txf[2],
+		linebuf[0],
+		VGA_LINE_U32,
+		false
+	);
+
+	dma_channel_set_irq1_enabled(g_dma_chan, true);
+	irq_set_exclusive_handler(DMA_IRQ_1, vga_dma_irq_handler);
+	irq_set_priority(DMA_IRQ_1, 0x40); /* high priority so VGA never underruns */
+	irq_set_enabled(DMA_IRQ_1, true);
+
+	/* Start DMA (fills 8-word TX FIFO for line 0), then enable SM2, SM1, and SM0 */
+	dma_channel_start(g_dma_chan);
+	pio_sm_set_enabled(pio1, 2, true);
+	pio_sm_set_enabled(pio1, 1, true);
+	pio_sm_set_enabled(pio1, 0, true);
+
+	g_vga_inited = 1;
+}

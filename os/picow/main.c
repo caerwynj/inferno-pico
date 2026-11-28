@@ -39,6 +39,8 @@ extern char __bss_end__[];
 extern char __data_end__[];
 
 extern void serputs(char*, int);
+extern void vga_init(void);
+extern void vga_puts(char*, int);
 
 int main() {
 	char a[1];
@@ -49,30 +51,28 @@ int main() {
 	machinit();
 	
 	archinit();
+	vga_init();
 	serwrite = serputs;
-	screenputs = 0;
-	printf("Hello, inferno!\n");
+	screenputs = vga_puts;
 	
 	conf.nmach = 1;
 
-	printf("stack %x  pc  %x  main  %x\n", &n, getcallerpc(main), main);
-	printf("sp %x  pc %x,   end %x\n", a,  getpc(), end); 
-	printf("stacklimit %x, heaplimit %x, stacktop %x\n", __StackLimit, __HeapLimit, __StackTop);
-	printf("bss_start %x, bss_end %x\n",__bss_start__, __bss_end__);
-	printf("edata %x, end-edata %d\n", __data_end__, end-__data_end__);
-	
 	quotefmtinstall();
 	confinit();
 	xinit();
-	
-	
-	printf("Conf: base0=%x, npage=%d, ialloc=%d, nproc=%d\n",
+
+	print("Hello, inferno! (Pimoroni Pico VGA Demo Base)\n");
+	print("stack %x  pc  %x  main  %x\n", &n, getcallerpc(main), main);
+	print("sp %x  pc %x,   end %x\n", a,  getpc(), end);
+	print("stacklimit %x, heaplimit %x, stacktop %x\n", __StackLimit, __HeapLimit, __StackTop);
+	print("bss_start %x, bss_end %x\n", __bss_start__, __bss_end__);
+	print("edata %x, end-edata %d\n", __data_end__, end-__data_end__);
+	print("Conf: base0=%x, npage=%d, ialloc=%d, nproc=%d\n",
 			conf.base0, conf.npage,
 			conf.ialloc, conf.nproc);
 	poolinit();
 	poolsizeinit();
 	uartconsinit();
-	//screeninit();
 	//trapinit();
 	timersinit();
 	clockinit();
@@ -82,7 +82,7 @@ int main() {
 	
 	print("\nARM %ld MHz id %8.8lux firmware: rev %d\n"
 		,curmach()->cpuhz/Mhz, getcpuid(), rom_version() );   
-	printf("memory %lu\n", (SRAM_END - SRAM_BASE));
+	print("memory %lud\n", (ulong)(SRAM_END - SRAM_BASE));
 	print("Inferno OS %s Vita Nuova\n", VERSION);
 	print("Ported to Raspberry Pi Pico (RP2040) by Caerwyn Jones\n\n");
 
@@ -124,7 +124,7 @@ confinit(void)
 	active.machs = 1;
 	active.exiting = 0;
 
-	printf("Conf: top=%x, npage0=%d, ialloc=%d, nproc=%d\n",
+	print("Conf: top=%x, npage0=%d, ialloc=%d, nproc=%d\n",
 			conf.topofmem, conf.npage0,
 			conf.ialloc, conf.nproc);
 }

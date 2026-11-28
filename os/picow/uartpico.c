@@ -1,5 +1,6 @@
 /*
- * Pico SDK uart 
+ * USB CDC ACM virtual UART driver for Inferno console on Pimoroni Pico VGA Demo Base.
+ * Uses usb_cdc_pico.c (/dev/ttyACM0 on host) instead of UART0 (GP0/GP1 are VGA Red).
  */
 
 #include "u.h"
@@ -12,16 +13,20 @@
 #include "../port/uart.h"
 #include "archpico.h"
 
+extern void usb_cdc_init(void);
+extern void usb_cdc_set_rx_cb(void (*cb)(uchar));
+extern void usb_cdc_putc(int c);
+extern void usb_cdc_write(const char *s, int n);
+extern int  usb_cdc_getc_nonblock(void);
 
 extern PhysUart picophysuart;
 
 static Uart picouart = {
 	.regs	= (u32int*)0,
-	.name	= "uart0",
-	.freq	= 250000000,
+	.name	= "usbcdc",
+	.freq	= 125000000,
 	.phys	= &picophysuart,
 };
-
 
 static Uart*
 pnp(void)
@@ -34,37 +39,37 @@ pnp(void)
 	return u;
 }
 
-void
-irq_handler(void)
+static void
+usb_rx_callback(uchar c)
 {
-	//printf("interrupt\n");
-	while (uart_is_readable(uart0)) {
-		uchar c;
-		c = uart_getc(uart0);
-		uartrecv(&picouart, c);
-		uart_putc(uart0, c);
-	}
+	if(c == '\r')
+		c = '\n';
+	uartrecv(&picouart, c);
+	usb_cdc_putc(c);
 }
 
 static void
 enable(Uart *uart, int ie)
 {
-	irq_set_exclusive_handler(UART0_IRQ, irq_handler);
-	irq_set_enabled(UART0_IRQ, true);
-	uart_set_irq_enables(uart0, true, false);
+	USED(uart);
+	USED(ie);
+	usb_cdc_init();
+	usb_cdc_set_rx_cb(usb_rx_callback);
 }
 
 static void
 disable(Uart *uart)
 {
-	irq_set_enabled(UART0_IRQ, 0);
+	USED(uart);
+	usb_cdc_set_rx_cb(nil);
 }
 
 static void
 kick(Uart *uart)
-{}
+{
+	USED(uart);
+}
 
-/* TODO */
 static void
 dobreak(Uart *uart, int ms)
 {
@@ -106,18 +111,19 @@ parity(Uart *uart, int n)
 	return 0;
 }
 
-/*
- * cts/rts flow control
- *   need to bring signals to gpio pins before enabling this
- */
-
 static void
 modemctl(Uart *uart, int on)
-{}
+{
+	USED(uart);
+	USED(on);
+}
 
 static void
 rts(Uart *uart, int on)
-{}
+{
+	USED(uart);
+	USED(on);
+}
 
 static long
 status(Uart *uart, void *buf, long n, long offset)
@@ -131,7 +137,6 @@ status(Uart *uart, void *buf, long n, long offset)
 		"b%d\n"
 		"dev(%d) type(%d) framing(%d) overruns(%d) "
 		"berr(%d) serr(%d)\n",
-
 		uart->baud,
 		uart->dev,
 		uart->type,
@@ -142,40 +147,39 @@ status(Uart *uart, void *buf, long n, long offset)
 	);
 	n = readstr(offset, buf, n, p);
 	free(p);
-
 	return n;
 }
 
 static void
 donothing(Uart *uart, int n)
 {
+	USED(uart);
+	USED(n);
 }
 
 void
 putc(Uart *uart, int c)
 {
-	uart_putc(uart0, c);
+	USED(uart);
+	usb_cdc_putc(c);
 }
 
 int
 getc(Uart *uart)
 {
-	return uart_getc(uart0);
+	int c;
+	USED(uart);
+	while((c = usb_cdc_getc_nonblock()) < 0)
+		;
+	return c;
 }
 
 void
 uartconsinit(void)
 {
 	Uart *u;
-	
+
 	u = &picouart;
-	//already initialized by stdio_init_all()
-	//uart_init(uart0, 115200);
-	//gpio_set_function(0, GPIO_FUNC_UART);
-	//gpio_set_function(1, GPIO_FUNC_UART);
-	uart_set_hw_flow(uart0, false, false);
-	uart_set_fifo_enabled(uart0, true);
-	
 	if(!u->enabled)
 		(*u->phys->enable)(u, 0);
 	uartctl(u, "b115200 l8 pn s1");
@@ -186,20 +190,20 @@ uartconsinit(void)
 
 PhysUart picophysuart = {
 	.name		= "picouart",
-	.pnp			= pnp,
+	.pnp		= pnp,
 	.enable		= enable,
-	.disable		= disable,
-	.kick			= kick,
-	.dobreak		= dobreak,
+	.disable	= disable,
+	.kick		= kick,
+	.dobreak	= dobreak,
 	.baud		= baud,
-	.bits			= bits,
+	.bits		= bits,
 	.stop		= stop,
 	.parity		= parity,
-	.modemctl	= donothing,
-	.rts			= rts,
-	.dtr			= donothing,
+	.modemctl	= modemctl,
+	.rts		= rts,
+	.dtr		= donothing,
 	.status		= status,
-	.fifo			= donothing,
+	.fifo		= donothing,
 	.getc		= getc,
 	.putc		= putc,
 };
