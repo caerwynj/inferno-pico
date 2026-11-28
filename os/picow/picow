@@ -133,6 +133,7 @@ root
 	/dis/export.dis
 	/dis/listen.dis	/dis/tiny/listen.dis
 	/dis/fat.dis	/dis/tiny/fat.dis
+	/dis/rcpu.dis	/dis/tiny/rcpu.dis
 	/dis/styxlisten.dis
 	/dis/ip/ping.dis
 	/dis/ip/dhcp.dis

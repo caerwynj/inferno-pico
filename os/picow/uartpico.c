@@ -44,6 +44,8 @@ usb_rx_callback(uchar c)
 {
 	if(c == '\r')
 		c = '\n';
+	else if(c == 0x7f)
+		c = '\b';
 	uartrecv(&picouart, c);
 	usb_cdc_putc(c);
 }

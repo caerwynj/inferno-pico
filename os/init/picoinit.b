@@ -39,7 +39,7 @@ sdstartup()
 {
 	cfg, dev, cfgname: string;
 	devs := "/dev/sdM0/dos" :: "/dev/sdM0/data" :: nil;
-	names := "/picow.cfg" :: "/picocalc.cfg" :: nil;
+	names := "/vgaboard.cfg" :: "/picow.cfg" :: "/picocalc.cfg" :: nil;
 	for(dl := devs; dl != nil && cfg == nil; dl = tl dl){
 		for(nl := names; nl != nil && cfg == nil; nl = tl nl){
 			cfg = readfatfile(hd dl, hd nl);
