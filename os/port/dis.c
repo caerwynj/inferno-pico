@@ -1061,6 +1061,12 @@ vmachine(void* junk)
 				isched.runtl = r;
 			}
 			up->env = &up->defenv;
+#ifdef PICO_ON_DEVICE
+			if(up->delaysched){
+				up->delaysched = 0;
+				sched();
+			}
+#endif
 			if(isched.runhd != nil)
 			if (up->iprog == nil) {
 				up->type = BusyGC;

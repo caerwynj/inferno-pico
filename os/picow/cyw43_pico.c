@@ -11,6 +11,7 @@
 
 #include "pico.h"
 #include "gpio.h"
+#include "hardware_structs/iobank0.h"
 #include "irq.h"
 #include "pico_time.h"
 #include "unique_id.h"
@@ -37,7 +38,17 @@ static uint32_t last_sleep_check_ms;
 static void
 cyw43_set_irq_enabled(bool enabled)
 {
-	gpio_set_irq_enabled(CYW43_PIN_WL_HOST_WAKE, GPIO_IRQ_LEVEL_HIGH, enabled);
+	/* CYW43 GPIO IRQ is registered on Core 0 (proc0_irq_ctrl).
+	 * Explicitly target proc0_irq_ctrl via atomic hardware SET/CLR aliases
+	 * so calls from Core 1 still mask/unmask Core 0's IO_IRQ_BANK0 safely.
+	 */
+	uint32_t gpio = CYW43_PIN_WL_HOST_WAKE;
+	uint32_t mask = GPIO_IRQ_LEVEL_HIGH << (4 * (gpio & 7u));
+	io_rw_32 *en_reg = &iobank0_hw->proc0_irq_ctrl.inte[gpio >> 3u];
+	if (enabled)
+		hw_set_bits(en_reg, mask);
+	else
+		hw_clear_bits(en_reg, mask);
 }
 
 static void

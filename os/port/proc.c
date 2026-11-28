@@ -46,7 +46,14 @@ char *statename[] =
 void
 schedinit(void)		/* never returns */
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m;
+	m = curmach();
+#endif
 	setlabel(&m->sched);
+#ifdef PICO_ON_DEVICE
+	m = curmach();
+#endif
 	if(up) {
 /*
 		if((e = up->edf) && (e->flags & Admitted))
@@ -70,13 +77,28 @@ schedinit(void)		/* never returns */
 			 * Holding locks from pexit:
 			 * 	procalloc
 			 */
+#ifdef PICO_ON_DEVICE
+			coherence();
+			up->mach = nil;
+#endif
 			up->qnext = procalloc.free;
 			procalloc.free = up;
 			unlock(&procalloc.l);
+#ifdef PICO_ON_DEVICE
+			up = nil;
+			sched();
+#endif
 			break;
 		}
+#ifdef PICO_ON_DEVICE
+		coherence();
 		up->mach = nil;
 		up = nil;
+		sev();
+#else
+		up->mach = nil;
+		up = nil;
+#endif
 	}
 	sched();
 }
@@ -84,6 +106,9 @@ schedinit(void)		/* never returns */
 void
 sched(void)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	if(up) {
 		splhi();
 		procsave(&up->fpsave);
@@ -98,6 +123,9 @@ sched(void)
 	up->state = Running;
 	up->mach = MACHP(m->machno);	/* m might be a fixed address; use MACHP */
 	m->proc = up;
+#ifdef PICO_ON_DEVICE
+	m->cs++;
+#endif
 	gotolabel(&up->sched);
 }
 
@@ -128,6 +156,9 @@ ready(Proc *p)
 	p->state = Ready;
 	unlock(&runq->l);
 	splx(s);
+#ifdef PICO_ON_DEVICE
+	sev();
+#endif
 }
 
 int
@@ -160,6 +191,9 @@ preemption(int tick)
 Proc*
 runproc(void)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	Proc *p, *l;
 	Schedq *rq, *erq;
 
@@ -177,11 +211,13 @@ loop:
 		goto loop;
 	/* choose first one we last ran on this processor at this level or hasn't moved recently */
 	l = nil;
-	for(p = rq->head; p != nil; p = p->rnext)
+	for(p = rq->head; p != nil; l = p, p = p->rnext)
 		if(p->mp == nil || p->mp == MACHP(m->machno) || p->movetime < MACHP(0)->ticks)
 			break;
-	if(p == nil)
+	if(p == nil){
+		l = nil;
 		p = rq->head;
+	}
 	/* p->mach==0 only when process state is saved */
 	if(p == 0 || p->mach) {
 		unlock(&runq->l);

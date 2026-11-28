@@ -91,6 +91,9 @@ tdel(Timer *dt)
 void
 timeradd(Timer *nt)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	Timers *tt;
 	vlong when;
 
@@ -123,6 +126,9 @@ timeradd(Timer *nt)
 void
 timerdel(Timer *dt)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	Timers *tt;
 	uvlong when;
 
@@ -140,6 +146,9 @@ timerdel(Timer *dt)
 void
 hzclock(Ureg *ur)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	m->ticks++;
 	if(m->proc)
 		m->proc->pc = ur->pc;
@@ -157,6 +166,14 @@ hzclock(Ureg *ur)
 		exit(0);
 	}
 
+#ifdef PICO_ON_DEVICE
+	if(m->machno == 0)
+		checkalarms();
+
+	/* Never call sched() from Cortex-M0+ IRQ handler mode */
+	if(up && up->state == Running && anyready())
+		up->delaysched = 1;
+#else
 	checkalarms();
 
 	if(up && up->state == Running){
@@ -165,11 +182,15 @@ hzclock(Ureg *ur)
 			splhi();
 		}
 	}
+#endif
 }
 
 void
 timerintr(Ureg *u, uvlong z)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	Timer *t;
 	Timers *tt;
 	uvlong when, now;
@@ -215,9 +236,17 @@ timerintr(Ureg *u, uvlong z)
 void
 timersinit(void)
 {
+#ifdef PICO_ON_DEVICE
+	Mach *m = curmach();
+#endif
 	Timer *t;
 
+#ifdef PICO_ON_DEVICE
+	if(m->machno == 0)
+		todinit();
+#else
 	todinit();
+#endif
 	t = malloc(sizeof(*t));
 	t->tmode = Tperiodic;
 	t->tt = nil;

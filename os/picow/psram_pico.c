@@ -84,6 +84,19 @@ static const pio_program_t psram_spi_program = {
 static pio_hw_t *g_pio = pio0;
 static int g_sm = -1;
 static int g_ok = 0;
+static spin_lock_t *g_psram_lock = NULL;
+
+static inline uint32_t
+psram_lock(void)
+{
+	return spin_lock_blocking(g_psram_lock);
+}
+
+static inline void
+psram_unlock(uint32_t irq)
+{
+	spin_unlock(g_psram_lock, irq);
+}
 
 static inline void
 psram_cs_low(void)
@@ -127,23 +140,23 @@ pio_spi_xfer(const uint8_t *tx, uint8_t *rx, size_t len)
 static void
 psram_cmd1(uint8_t cmd)
 {
-	int s = splhi();
+	uint32_t s = psram_lock();
 	psram_cs_low();
 	pio_spi_xfer(&cmd, NULL, 1);
 	psram_cs_high();
-	splx(s);
+	psram_unlock(s);
 }
 
 static void
 psram_read_id(uint8_t id[8])
 {
 	uint8_t hdr[4] = { CMD_READ_ID, 0, 0, 0 };
-	int s = splhi();
+	uint32_t s = psram_lock();
 	psram_cs_low();
 	pio_spi_xfer(hdr, NULL, 4);
 	pio_spi_xfer(NULL, id, 8);
 	psram_cs_high();
-	splx(s);
+	psram_unlock(s);
 }
 
 static inline uint32_t
@@ -167,7 +180,7 @@ psram_read(unsigned long addr, void *buf, unsigned long len)
 	while(len > 0){
 		uint32_t page_rem = PSRAM_PAGE_SIZE - (off & (PSRAM_PAGE_SIZE - 1));
 		uint32_t chunk = (len < PSRAM_MAX_BURST) ? (uint32_t)len : PSRAM_MAX_BURST;
-		int s;
+		uint32_t s;
 
 		if(chunk > page_rem)
 			chunk = page_rem;
@@ -178,12 +191,12 @@ psram_read(unsigned long addr, void *buf, unsigned long len)
 		hdr[3] = (uint8_t)(off);
 		hdr[4] = 0x00;	/* 8 dummy clocks */
 
-		s = splhi();
+		s = psram_lock();
 		psram_cs_low();
 		pio_spi_xfer(hdr, NULL, 5);
 		pio_spi_xfer(NULL, dst, chunk);
 		psram_cs_high();
-		splx(s);
+		psram_unlock(s);
 
 		off += chunk;
 		dst += chunk;
@@ -204,7 +217,7 @@ psram_write(unsigned long addr, const void *buf, unsigned long len)
 	while(len > 0){
 		uint32_t page_rem = PSRAM_PAGE_SIZE - (off & (PSRAM_PAGE_SIZE - 1));
 		uint32_t chunk = (len < PSRAM_MAX_BURST) ? (uint32_t)len : PSRAM_MAX_BURST;
-		int s;
+		uint32_t s;
 
 		if(chunk > page_rem)
 			chunk = page_rem;
@@ -214,12 +227,12 @@ psram_write(unsigned long addr, const void *buf, unsigned long len)
 		hdr[2] = (uint8_t)(off >> 8);
 		hdr[3] = (uint8_t)(off);
 
-		s = splhi();
+		s = psram_lock();
 		psram_cs_low();
 		pio_spi_xfer(hdr, NULL, 4);
 		pio_spi_xfer(src, NULL, chunk);
 		psram_cs_high();
-		splx(s);
+		psram_unlock(s);
 
 		off += chunk;
 		src += chunk;
@@ -321,8 +334,7 @@ void*
 psram_alloc(unsigned long size)
 {
 	int i, best;
-	uint32_t want;
-	int s;
+	uint32_t want, s;
 
 	if(!g_ok)
 		return NULL;
@@ -330,7 +342,7 @@ psram_alloc(unsigned long size)
 		size = 8;
 	want = (uint32_t)((size + 7UL) & ~7UL);
 
-	s = splhi();
+	s = psram_lock();
 	best = -1;
 	for(i = 0; i < g_next; i++){
 		if(!g_ext[i].used && g_ext[i].size >= want){
@@ -339,7 +351,7 @@ psram_alloc(unsigned long size)
 		}
 	}
 	if(best < 0){
-		splx(s);
+		psram_unlock(s);
 		return NULL;
 	}
 
@@ -354,7 +366,7 @@ psram_alloc(unsigned long size)
 	}
 	g_ext[best].used = 1;
 	want = g_ext[best].off;
-	splx(s);
+	psram_unlock(s);
 
 	return (void*)(PSRAM_VBASE + want);
 }
@@ -362,8 +374,8 @@ psram_alloc(unsigned long size)
 void
 psram_free(void *ptr)
 {
-	uint32_t off;
-	int i, s;
+	uint32_t off, s;
+	int i;
 
 	if(!g_ok || ptr == NULL)
 		return;
@@ -371,7 +383,7 @@ psram_free(void *ptr)
 		return;
 	off = (uint32_t)((unsigned long)ptr - PSRAM_VBASE);
 
-	s = splhi();
+	s = psram_lock();
 	for(i = 0; i < g_next; i++){
 		if(g_ext[i].off == off && g_ext[i].used){
 			g_ext[i].used = 0;
@@ -392,15 +404,15 @@ psram_free(void *ptr)
 			break;
 		}
 	}
-	splx(s);
+	psram_unlock(s);
 }
 
 unsigned long
 psram_msize(void *ptr)
 {
-	uint32_t off;
+	uint32_t off, s;
 	unsigned long sz = 0;
-	int i, s;
+	int i;
 
 	if(!g_ok || ptr == NULL)
 		return 0;
@@ -408,14 +420,14 @@ psram_msize(void *ptr)
 		return 0;
 	off = (uint32_t)((unsigned long)ptr - PSRAM_VBASE);
 
-	s = splhi();
+	s = psram_lock();
 	for(i = 0; i < g_next; i++){
 		if(g_ext[i].off == off && g_ext[i].used){
 			sz = g_ext[i].size;
 			break;
 		}
 	}
-	splx(s);
+	psram_unlock(s);
 	return sz;
 }
 
@@ -423,16 +435,17 @@ unsigned long
 psram_maxfree(void)
 {
 	unsigned long maxsz = 0;
-	int i, s;
+	uint32_t s;
+	int i;
 
 	if(!g_ok)
 		return 0;
-	s = splhi();
+	s = psram_lock();
 	for(i = 0; i < g_next; i++){
 		if(!g_ext[i].used && g_ext[i].size > maxsz)
 			maxsz = g_ext[i].size;
 	}
-	splx(s);
+	psram_unlock(s);
 	return maxsz;
 }
 
@@ -479,6 +492,8 @@ psram_init(void)
 
 	if(g_ok)
 		return 0;
+
+	g_psram_lock = spin_lock_init(PICO_SPINLOCK_ID_OS2);
 
 	/* Hold SIO2 (/WP) and SIO3 (/HOLD) HIGH in 1-bit SPI mode */
 	gpio_init(PSRAM_PIN_SIO2);

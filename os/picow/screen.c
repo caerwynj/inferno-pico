@@ -504,7 +504,11 @@ setcolor(ulong p, ulong r, ulong g, ulong b)
 void
 blankscreen(int blank)
 {
+	if(up != nil)
+		qlock(&flushlock);
 	lcd_pico_blank(blank);
+	if(up != nil)
+		qunlock(&flushlock);
 }
 
 int

@@ -467,7 +467,7 @@ struct Proc
 {
 	Label		sched;		/* known to l.s */
 	char*		kstack;		/* known to l.s */
-	Mach*		mach;		/* machine running this proc */
+	Mach* volatile	mach;		/* machine running this proc */
 	char		text[KNAMELEN];
 	Proc*		rnext;		/* next process in run queue */
 	Proc*		qnext;		/* next process on queue for a QLock */

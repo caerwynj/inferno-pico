@@ -10,6 +10,8 @@ void    (*screenputs)(char*, int);
 
 void	archinit(void);
 void	coherence(void);
+void	sev(void);
+ulong	getipsr(void);
 ulong getpc(void);
 void poolsizeinit(void);
 void setpanic(void);
