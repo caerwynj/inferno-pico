@@ -17,6 +17,7 @@ struct Cursorinfo {
 
 extern Cursorinfo cursor;
 extern Cursor arrow;
+extern Memimage *gscreen;
 
 /* screen.c */
 extern void	screeninit(void);
@@ -29,13 +30,20 @@ extern int	setcolor(ulong, ulong, ulong, ulong);
 extern int	cursoron(int);
 extern void	cursoroff(int);
 extern void	setcursor(Cursor*);
+extern void	cursormove(int, int);
+extern void	cursormode(int);
 
 /* devdraw.c */
 extern int	drawactiveclients(void);
+
+/* kbd_pico.c */
+extern void	picocalc_kbd_poll(void);
 
 /* lcd_pico.c */
 extern int	lcd_pico_init(void);
 extern void	lcd_pico_blank(int);
 extern void	lcd_pico_flush_rgb565(int, int, int, int, ulong, int, int);
+extern void	lcd_pico_set_cursor_shape(int, int, const uchar*, const uchar*);
+extern void	lcd_pico_set_cursor_pos(int, int, int, int);
 
 #define ishwimage(i)	1		/* for ../port/devdraw.c */

@@ -51,6 +51,9 @@ enum {
 };
 
 static struct {
+#ifdef PICO_ON_DEVICE
+	Lock	l;
+#endif
 	int	rd;
 	int	wr;
 	Pointer	clicks[Nevent];
@@ -69,11 +72,26 @@ mousetrack(int b, int x, int y, int isdelta)
 	int lastb;
 	ulong msec;
 	Pointer e;
+#ifdef PICO_ON_DEVICE
+	int moved;
 
+	lock(&ptrq.l);
 	if(isdelta){
 		x += mouse.x;
 		y += mouse.y;
 	}
+	if(gscreen != nil){
+		if(x < gscreen->r.min.x) x = gscreen->r.min.x;
+		if(x >= gscreen->r.max.x) x = gscreen->r.max.x - 1;
+		if(y < gscreen->r.min.y) y = gscreen->r.min.y;
+		if(y >= gscreen->r.max.y) y = gscreen->r.max.y - 1;
+	}
+#else
+	if(isdelta){
+		x += mouse.x;
+		y += mouse.y;
+	}
+#endif
 	msec = TK2MS(MACHP(0)->ticks);
 	if(b && (mouse.b ^ b)&0x1f){
 		if(msec - mouse.msec < 300 && mouse.lastb == b
@@ -82,8 +100,15 @@ mousetrack(int b, int x, int y, int isdelta)
 		mouse.lastb = b & 0x1f;
 		mouse.msec = msec;
 	}
-	if(x == mouse.x && y == mouse.y && mouse.b == b)
+	if(x == mouse.x && y == mouse.y && mouse.b == b){
+#ifdef PICO_ON_DEVICE
+		unlock(&ptrq.l);
+#endif
 		return;
+	}
+#ifdef PICO_ON_DEVICE
+	moved = (x != mouse.x || y != mouse.y);
+#endif
 	lastb = mouse.b;
 	mouse.x = x;
 	mouse.y = y;
@@ -99,9 +124,17 @@ mousetrack(int b, int x, int y, int isdelta)
 	}
 	mouse.modify = 1;
 	ptrq.put++;
+#ifdef PICO_ON_DEVICE
+	unlock(&ptrq.l);
+	wakeup(&ptrq.r);
+	drawactive(1);
+	if(moved)
+		cursormove(x, y);
+#else
 	wakeup(&ptrq.r);
 	drawactive(1);
 	/* TO DO: cursor update */
+#endif
 }
 
 static int
@@ -116,6 +149,9 @@ mouseconsume(void)
 	Pointer e;
 
 	sleep(&ptrq.r, ptrqnotempty, 0);
+#ifdef PICO_ON_DEVICE
+	lock(&ptrq.l);
+#endif
 	ptrq.full = 0;
 	ptrq.get = ptrq.put;
 	if(ptrq.rd != ptrq.wr){
@@ -124,6 +160,9 @@ mouseconsume(void)
 			ptrq.rd = 0;
 	}else
 		e = mouse.Pointer;
+#ifdef PICO_ON_DEVICE
+	unlock(&ptrq.l);
+#endif
 	return e;
 }
 
@@ -172,6 +211,13 @@ pointeropen(Chan* c, int omode)
 			qunlock(&mouse.q);
 			error(Einuse);
 		}
+#ifdef PICO_ON_DEVICE
+		if(mouse.x == 0 && mouse.y == 0 && gscreen != nil){
+			mouse.x = Dx(gscreen->r) / 2;
+			mouse.y = Dy(gscreen->r) / 2;
+			cursormove(mouse.x, mouse.y);
+		}
+#endif
 		cursorenable();
 		qunlock(&mouse.q);
 		poperror();
@@ -251,6 +297,29 @@ pointerwrite(Chan* c, void* va, long n, vlong)
 			b = mouse.b;
 		mousetrack(b, x, y, 0);
 		break;
+#ifdef PICO_ON_DEVICE
+	case Qcursor:
+		if(n == 0){
+			setcursor(&arrow);
+			break;
+		}
+		if(n >= 16 + 64){
+			uchar *p = va;
+			Cursor curs;
+			int hx = (int)((p[0]<<24)|(p[1]<<16)|(p[2]<<8)|p[3]);
+			int hy = (int)((p[4]<<24)|(p[5]<<16)|(p[6]<<8)|p[7]);
+			int sx = (int)((p[8]<<24)|(p[9]<<16)|(p[10]<<8)|p[11]);
+			int sy = (int)((p[12]<<24)|(p[13]<<16)|(p[14]<<8)|p[15]);
+			if(sx == CURSWID && sy == CURSHGT * 2){
+				curs.offset.x = hx;
+				curs.offset.y = hy;
+				memmove(curs.clr, p + 16, 32);
+				memmove(curs.set, p + 48, 32);
+				setcursor(&curs);
+			}
+		}
+		break;
+#endif
 	default:
 		error(Ebadusefd);
 	}

@@ -10,7 +10,7 @@
 
 #include "picow.root.h"
 
-ulong ndevs = 22;
+ulong ndevs = 23;
 extern Dev rootdevtab;
 extern Dev consdevtab;
 extern Dev envdevtab;
@@ -21,11 +21,12 @@ extern Dev srvdevtab;
 extern Dev dupdevtab;
 extern Dev uartdevtab;
 extern Dev drawdevtab;
+extern Dev pointerdevtab;
 extern Dev ipdevtab;
 extern Dev etherdevtab;
 extern Dev sddevtab;
 extern Dev gpiodevtab;
-Dev* devtab[22]={
+Dev* devtab[23]={
 	&rootdevtab,
 	&consdevtab,
 	&envdevtab,
@@ -36,6 +37,7 @@ Dev* devtab[22]={
 	&dupdevtab,
 	&uartdevtab,
 	&drawdevtab,
+	&pointerdevtab,
 	&ipdevtab,
 	&etherdevtab,
 	&sddevtab,

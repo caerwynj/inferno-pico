@@ -318,7 +318,7 @@ screenconsproc(void *arg)
 
 	USED(arg);
 	for(;;){
-		tsleep(&conrend, conhasdata, nil, 20);
+		tsleep(&conrend, conhasdata, nil, 15);
 		picocalc_kbd_poll();
 		for(;;){
 			n = 0;
@@ -443,6 +443,9 @@ screeninit(void)
 	conf.monitor = 1;
 
 	memimageinit();
+	cursor.Cursor = arrow;
+	lcd_pico_set_cursor_shape(arrow.offset.x, arrow.offset.y, arrow.clr, arrow.set);
+	lcd_pico_set_cursor_pos(Wid / 2, Ht / 2, 0, 0);
 	screenwin();
 	if(memdefont != nil)
 		screenputs = picocalc_screenputs;
@@ -511,10 +514,108 @@ blankscreen(int blank)
 		qunlock(&flushlock);
 }
 
+static int curs_vis = 0;
+static int curs_x = Wid / 2;
+static int curs_y = Ht / 2;
+static int curs_mode = 0;
+static Rectangle curs_prevr;
+
+static Rectangle
+cursrect(int x, int y)
+{
+	return Rect(x + cursor.offset.x, y + cursor.offset.y,
+		x + cursor.offset.x + CURSWID, y + cursor.offset.y + CURSHGT);
+}
+
+static void
+cursflush(Rectangle oldr, int hadold, Rectangle newr, int hasnew)
+{
+	if(gscreen == nil)
+		return;
+	if(hadold && hasnew){
+		if(rectXrect(oldr, newr)){
+			combinerect(&oldr, newr);
+			flushmemscreen(oldr);
+		}else{
+			flushmemscreen(oldr);
+			flushmemscreen(newr);
+		}
+	}else if(hadold){
+		flushmemscreen(oldr);
+	}else if(hasnew){
+		flushmemscreen(newr);
+	}
+}
+
+void
+cursorenable(void)
+{
+	int had;
+	Rectangle oldr, newr;
+
+	had = curs_vis;
+	oldr = curs_prevr;
+	curs_vis = 1;
+	newr = cursrect(curs_x, curs_y);
+	curs_prevr = newr;
+	lcd_pico_set_cursor_pos(curs_x, curs_y, 1, curs_mode);
+	cursflush(oldr, had, newr, 1);
+}
+
+void
+cursordisable(void)
+{
+	int had;
+	Rectangle oldr;
+
+	had = curs_vis;
+	oldr = curs_prevr;
+	curs_vis = 0;
+	lcd_pico_set_cursor_pos(curs_x, curs_y, 0, curs_mode);
+	cursflush(oldr, had, Rect(0, 0, 0, 0), 0);
+}
+
+void
+cursormove(int x, int y)
+{
+	Rectangle oldr, newr;
+
+	if(x < 0) x = 0;
+	if(x >= Wid) x = Wid - 1;
+	if(y < 0) y = 0;
+	if(y >= Ht) y = Ht - 1;
+	oldr = curs_prevr;
+	curs_x = x;
+	curs_y = y;
+	newr = cursrect(curs_x, curs_y);
+	curs_prevr = newr;
+	lcd_pico_set_cursor_pos(curs_x, curs_y, curs_vis, curs_mode);
+	if(curs_vis)
+		cursflush(oldr, 1, newr, 1);
+}
+
+void
+cursormode(int on)
+{
+	Rectangle r;
+
+	curs_mode = on ? 1 : 0;
+	if(curs_mode && !curs_vis){
+		cursorenable();
+		return;
+	}
+	r = cursrect(curs_x, curs_y);
+	curs_prevr = r;
+	lcd_pico_set_cursor_pos(curs_x, curs_y, curs_vis, curs_mode);
+	if(curs_vis)
+		flushmemscreen(r);
+}
+
 int
 cursoron(int dolock)
 {
 	USED(dolock);
+	cursorenable();
 	return 0;
 }
 
@@ -522,10 +623,21 @@ void
 cursoroff(int dolock)
 {
 	USED(dolock);
+	cursordisable();
 }
 
 void
 setcursor(Cursor *curs)
 {
-	USED(curs);
+	Rectangle oldr, newr;
+
+	if(curs == nil)
+		curs = &arrow;
+	oldr = curs_prevr;
+	cursor.Cursor = *curs;
+	lcd_pico_set_cursor_shape(cursor.offset.x, cursor.offset.y, cursor.clr, cursor.set);
+	newr = cursrect(curs_x, curs_y);
+	curs_prevr = newr;
+	if(curs_vis)
+		cursflush(oldr, 1, newr, 1);
 }

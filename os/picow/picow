@@ -9,6 +9,7 @@ dev
 	dup
 	uart
 	draw	screen
+	pointer
 	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux dhcp
 	ether	netif netaux
 	sd

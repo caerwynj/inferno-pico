@@ -16,7 +16,9 @@ listen -v -A -s tcp!*!$PORT {
 	echo rcpu-host: client connected >[1=2]
 	if {mount -A /fd/0 /n/client} {
 		bind -b /n/client /dev
-		bind /dev/null /dev/cursor
+		if {! ftest -e /n/client/cursor} {
+			bind /dev/null /dev/cursor
+		}
 		echo '=== Connected to inferno64 host ===' >/dev/cons
 		$CMD
 		echo rcpu-host: session ended >[1=2]

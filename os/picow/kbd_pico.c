@@ -88,16 +88,28 @@
 #define INF_INS		(INF_SPEC | 0x63)
 #define INF_DEL		0x7F
 
+/* Custom private-use Runes handled by wm/wm */
+#define INF_WM_NEXT	0xE070		/* Alt+Tab: cycle open windows */
+#define INF_WM_EXIT	0xE071		/* Alt+Esc: exit wm/wm */
+#define INF_WM_CLOSE	0xE072		/* Alt+Q: close focused window */
+
 typedef struct Queue Queue;
 extern Queue *kbdq;
 extern int kbdputc(Queue *q, int ch);
+extern void mousetrack(int b, int x, int y, int isdelta);
+extern void cursormode(int on);
 extern int printf(const char *, ...);
 
 static int g_kbd_ok = 0;
 static uint8_t g_mod_ctrl = 0;
 static uint8_t g_mod_alt = 0;
 static uint8_t g_mod_shift = 0;
+static uint8_t g_mod_sym = 0;
 static uint8_t g_capslock = 0;
+static uint8_t g_mouse_mode = 0;
+static int g_mouse_btns = 0;
+static uint8_t g_mouse_dir_key = 0;
+static int g_mouse_accel = 0;
 static int g_bkl_level = 200;
 static int g_kbdbkl_level = 0;
 static uint8_t g_hold_key = 0;
@@ -197,11 +209,144 @@ translate_key(uint8_t state, uint8_t key)
 			g_mod_shift &= ~2;
 		return -1;
 	case KEY_MOD_SYM:
+		g_mod_sym = down ? 1 : 0;
+		if(!g_mod_sym && !g_mouse_mode && g_mouse_btns != 0){
+			g_mouse_btns = 0;
+			mousetrack(0, 0, 0, 1);
+		}
+		if(!g_mod_sym)
+			g_mouse_dir_key = 0;
 		return -1;
 	case KEY_CAPS_LOCK:
 		if(state == KEY_STATE_PRESSED)
 			g_capslock ^= 1;
 		return -1;
+	}
+
+	/* Alt shortcuts (work in both normal and Mouse Mode) */
+	if(g_mod_alt){
+		if(key == 'm' || key == 'M'){
+			if(state == KEY_STATE_PRESSED){
+				g_mouse_mode = !g_mouse_mode;
+				if(!g_mouse_mode && g_mouse_btns != 0){
+					g_mouse_btns = 0;
+					mousetrack(0, 0, 0, 1);
+				}
+				g_mouse_dir_key = 0;
+				g_mouse_accel = 0;
+				cursormode(g_mouse_mode);
+			}
+			return -1;
+		}
+		if(key == '\t')
+			return (state == KEY_STATE_PRESSED) ? INF_WM_NEXT : -1;
+		if(key == KEY_ESC)
+			return (state == KEY_STATE_PRESSED) ? INF_WM_EXIT : -1;
+		if(key == 'q' || key == 'Q')
+			return (state == KEY_STATE_PRESSED) ? INF_WM_CLOSE : -1;
+		if(key == KEY_UP){
+			if(state == KEY_STATE_PRESSED || state == KEY_STATE_HOLD){
+				g_bkl_level += 25;
+				if(g_bkl_level > 255) g_bkl_level = 255;
+				picocalc_backlight(g_bkl_level);
+			}
+			return -1;
+		}
+		if(key == KEY_DOWN){
+			if(state == KEY_STATE_PRESSED || state == KEY_STATE_HOLD){
+				g_bkl_level -= 25;
+				if(g_bkl_level < 20) g_bkl_level = 20;
+				picocalc_backlight(g_bkl_level);
+			}
+			return -1;
+		}
+		if(key == KEY_RIGHT){
+			if(state == KEY_STATE_PRESSED){
+				g_kbdbkl_level = g_kbdbkl_level ? 0 : 128;
+				picocalc_kbd_backlight(g_kbdbkl_level);
+			}
+			return -1;
+		}
+	}
+
+	/*
+	 * Simulated pointer & mouse buttons (active when Mouse Mode is toggled
+	 * ON via Alt+M, or momentarily while Sym is held).
+	 *   Arrows: move cursor (Shift = 2 px fine step, held = accelerates 5..12 px)
+	 *   Enter/Space/1: Left click (Button 1, supports click-and-drag)
+	 *   Backspace/2:   Middle click (Button 2)
+	 *   Tab/3:         Right click (Button 3)
+	 *   Esc (in Mouse Mode): exit Mouse Mode
+	 */
+	if(g_mouse_mode || g_mod_sym){
+		int dx = 0, dy = 0, btn = 0;
+
+		if(g_mouse_mode && key == KEY_ESC){
+			if(state == KEY_STATE_PRESSED){
+				g_mouse_mode = 0;
+				if(g_mouse_btns != 0){
+					g_mouse_btns = 0;
+					mousetrack(0, 0, 0, 1);
+				}
+				g_mouse_dir_key = 0;
+				g_mouse_accel = 0;
+				cursormode(0);
+			}
+			return -1;
+		}
+
+		if(key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT){
+			if(state == KEY_STATE_RELEASED){
+				if(key == g_mouse_dir_key){
+					g_mouse_dir_key = 0;
+					g_mouse_accel = 0;
+				}
+				return -1;
+			}
+			if(state == KEY_STATE_PRESSED || state == KEY_STATE_HOLD){
+				int step;
+				if(g_mod_shift){
+					step = 2;
+				}else{
+					if(key == g_mouse_dir_key){
+						if(g_mouse_accel < 7)
+							g_mouse_accel++;
+					}else{
+						g_mouse_dir_key = key;
+						g_mouse_accel = 0;
+					}
+					step = 5 + g_mouse_accel;
+				}
+				if(key == KEY_LEFT)  dx = -step;
+				if(key == KEY_RIGHT) dx = step;
+				if(key == KEY_UP)    dy = -step;
+				if(key == KEY_DOWN)  dy = step;
+				mousetrack(g_mouse_btns, dx, dy, 1);
+			}
+			return -1;
+		}
+
+		if(key == '\r' || key == '\n' || key == ' ' || (g_mouse_mode && key == '1'))
+			btn = 1;
+		else if(key == '\b' || (g_mouse_mode && key == '2'))
+			btn = 2;
+		else if(key == '\t' || (g_mouse_mode && key == '3'))
+			btn = 4;
+
+		if(btn != 0){
+			if(state == KEY_STATE_PRESSED){
+				g_mouse_btns |= btn;
+				mousetrack(g_mouse_btns, 0, 0, 1);
+			}else if(state == KEY_STATE_RELEASED){
+				if(g_mouse_btns & btn){
+					g_mouse_btns &= ~btn;
+					mousetrack(g_mouse_btns, 0, 0, 1);
+				}
+			}
+			return -1;
+		}
+		if(g_mouse_mode)
+			return -1;	/* consume stray keys while in Mouse Mode */
 	}
 
 	/*
@@ -230,27 +375,6 @@ translate_key(uint8_t state, uint8_t key)
 		g_hold_last = now;
 	}else{
 		return -1;
-	}
-
-	/* Alt + arrow keys control LCD and keyboard backlights */
-	if(g_mod_alt){
-		if(key == KEY_UP){
-			g_bkl_level += 25;
-			if(g_bkl_level > 255) g_bkl_level = 255;
-			picocalc_backlight(g_bkl_level);
-			return -1;
-		}
-		if(key == KEY_DOWN){
-			g_bkl_level -= 25;
-			if(g_bkl_level < 20) g_bkl_level = 20;
-			picocalc_backlight(g_bkl_level);
-			return -1;
-		}
-		if(key == KEY_RIGHT){
-			g_kbdbkl_level = g_kbdbkl_level ? 0 : 128;
-			picocalc_kbd_backlight(g_kbdbkl_level);
-			return -1;
-		}
 	}
 
 	/* Special and navigation keys */

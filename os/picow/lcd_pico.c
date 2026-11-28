@@ -38,6 +38,40 @@ extern void psram_read(unsigned long addr, void *buf, unsigned long len);
 
 static int g_lcd_inited = 0;
 
+/* Software cursor overlay rendered on-the-fly during SPI1 line flush */
+static int g_curs_vis = 0;
+static int g_curs_x = 160;
+static int g_curs_y = 160;
+static int g_curs_ox = -1;
+static int g_curs_oy = -1;
+static int g_curs_mode = 0;
+static uint8_t g_curs_clr[32];
+static uint8_t g_curs_set[32];
+
+void
+lcd_pico_set_cursor_shape(int ox, int oy, const uint8_t *clr, const uint8_t *set)
+{
+	g_curs_ox = ox;
+	g_curs_oy = oy;
+	if(clr)
+		memcpy(g_curs_clr, clr, 32);
+	else
+		memset(g_curs_clr, 0, 32);
+	if(set)
+		memcpy(g_curs_set, set, 32);
+	else
+		memset(g_curs_set, 0, 32);
+}
+
+void
+lcd_pico_set_cursor_pos(int x, int y, int visible, int mousemode)
+{
+	g_curs_x = x;
+	g_curs_y = y;
+	g_curs_vis = visible;
+	g_curs_mode = mousemode;
+}
+
 static inline void
 lcd_cs_low(void)
 {
@@ -236,6 +270,34 @@ lcd_pico_flush_rgb565(int x0, int y0, int x1, int y1,
 			linebuf[i] = linebuf[i + 1];
 			linebuf[i + 1] = lo;
 		}
+
+		/* On-the-fly 16x16 software cursor overlay (zero PSRAM writes) */
+		if(g_curs_vis){
+			int cy0 = g_curs_y + g_curs_oy;
+			int crow = y - cy0;
+			if(crow >= 0 && crow < 16){
+				int cx0 = g_curs_x + g_curs_ox;
+				int c0 = (cx0 < x0) ? (x0 - cx0) : 0;
+				int c1 = (cx0 + 16 > x1) ? (x1 - cx0) : 16;
+				uint16_t clr16 = ((uint16_t)g_curs_clr[crow * 2] << 8) | g_curs_clr[crow * 2 + 1];
+				uint16_t set16 = ((uint16_t)g_curs_set[crow * 2] << 8) | g_curs_set[crow * 2 + 1];
+				uint8_t hi = g_curs_mode ? 0x07 : 0xFF;
+				uint8_t lo = 0xFF;
+				int col;
+				for(col = c0; col < c1; col++){
+					uint16_t bit = (uint16_t)(0x8000u >> col);
+					int off = (cx0 + col - x0) * 2;
+					if(set16 & bit){
+						linebuf[off] = 0x00;
+						linebuf[off + 1] = 0x00;
+					}else if(clr16 & bit){
+						linebuf[off] = hi;
+						linebuf[off + 1] = lo;
+					}
+				}
+			}
+		}
+
 		spi_write_blocking(LCD_SPI_PORT, linebuf, (size_t)nbytes);
 	}
 
