@@ -47,14 +47,21 @@
 #define VGA_HEIGHT     480u
 #define VGA_LINE_U32   20u   /* 80 bytes = 640 pixels (1 bpp) */
 
+/* 32-scanline hardware-chained DMA ring buffer (~1 ms total, 24 lines = 762 us prefilled) */
+#define VGA_RING_LINES 32u
+#define VGA_RING_MASK  (VGA_RING_LINES - 1u)
+#define VGA_RING_BITS  7u    /* log2(32 * sizeof(uint32_t *)) = log2(128) = 7 */
+#define VGA_PREFILL    24u
+
 #define VGA_PIN_HSYNC  16
 #define VGA_PIN_VSYNC  17
 
 /* All 15 RGB pins GP0..4, GP6..10, GP11..15 — bit 5 (GP5 = SD_CLK) excluded */
 #define VGA_RGB_MASK   0xFFDFu
 
-static uint8_t textbuf[VGA_ROWS][VGA_COLS];
-static uint32_t linebuf[2][VGA_LINE_U32];
+static uint8_t   textbuf[VGA_ROWS][VGA_COLS];
+static uint32_t  linebuf[VGA_RING_LINES][VGA_LINE_U32];
+static uint32_t *line_ptrs[VGA_RING_LINES] __attribute__((aligned(128)));
 
 static volatile int cur_row = 0;
 static volatile int cur_col = 0;
@@ -64,13 +71,19 @@ static volatile int g_vga_inited = 0;
 static int esc_state = 0;
 static int esc_p1 = 0, esc_p2 = 0, esc_has_p2 = 0;
 
-/* DMA scanline ping-pong state (reset cleanly every VBLANK) */
-static int g_dma_chan = -1;
+/* 2-channel chained DMA scanline ring state (reset cleanly every VBLANK) */
+static int g_dma_data = -1;
+static int g_dma_ctrl = -1;
+static uint32_t g_data_cfg_chained = 0;
+static uint32_t g_data_cfg_unchained = 0;
+static uint32_t g_ctrl_cfg_enabled = 0;
+static uint32_t g_ctrl_cfg_disabled = 0;
 static uint g_rgb_off = 22;
-static volatile int g_ready_buf = 1;
-static volatile uint32_t g_send_line = 1;
-static volatile uint32_t g_render_line = 2;
+static volatile uint32_t g_last_ctrl_slot = 1;
+static volatile uint32_t g_dma_completed = 0;
+static volatile uint32_t g_render_line = VGA_PREFILL;
 static volatile uint32_t g_vga_frames = 0;
+static volatile uint32_t g_vga_underruns = 0;
 
 static void __attribute__((section(".time_critical.vga"), optimize("O2")))
 render_scanline(uint32_t line, uint32_t *dst32)
@@ -104,26 +117,25 @@ render_scanline(uint32_t line, uint32_t *dst32)
 static void __attribute__((section(".time_critical.vga"), optimize("O2")))
 vga_dma_irq_handler(void)
 {
-	uint32_t mask = 1u << (uint32_t)g_dma_chan;
+	uint32_t mask = 1u << (uint32_t)g_dma_data;
 	if((dma_hw->ints1 & mask) == 0)
 		return;
 	dma_hw->ints1 = mask;
 
-	if(g_send_line >= VGA_HEIGHT)
-		return;
+	/* Measure how many scanlines hardware-chained DMA consumed since last IRQ */
+	uint32_t ctrl_slot = (((uint32_t)dma_hw->ch[g_dma_ctrl].read_addr - (uint32_t)(uintptr_t)line_ptrs) >> 2) & VGA_RING_MASK;
+	uint32_t adv = (ctrl_slot - g_last_ctrl_slot) & VGA_RING_MASK;
+	g_last_ctrl_slot = ctrl_slot;
+	g_dma_completed += adv;
 
-	/* Kick the already-rendered buffer immediately so TX FIFO never underruns */
-	int send_buf = g_ready_buf;
-	dma_channel_set_read_addr(g_dma_chan, linebuf[send_buf], true);
-	g_send_line++;
+	/* Keep VGA_PREFILL (24) scanlines rendered ahead of DMA */
+	uint32_t target = g_dma_completed + VGA_PREFILL;
+	if(target > VGA_HEIGHT + 2u)
+		target = VGA_HEIGHT + 2u;
 
-	int fill_buf = send_buf ^ 1;
-	g_ready_buf = fill_buf;
-
-	uint32_t line = g_render_line;
-	if(line < VGA_HEIGHT){
-		g_render_line = line + 1u;
-		render_scanline(line, linebuf[fill_buf]);
+	while(g_render_line < target){
+		uint32_t line = g_render_line++;
+		render_scanline(line, linebuf[line & VGA_RING_MASK]);
 	}
 }
 
@@ -135,12 +147,27 @@ vga_vsync_irq_handler(void)
 	VGA_PIO->irq = (1u << 2);
 	g_vga_frames++;
 
-	/* Self-healing VBLANK frame-lock: resync DMA + SM2 to line 0 every frame */
-	dma_channel_set_irq1_enabled(g_dma_chan, false);
-	if(dma_channel_is_busy(g_dma_chan))
-		dma_channel_abort(g_dma_chan);
-	dma_hw->ints1 = 1u << (uint32_t)g_dma_chan;
+	/* Track hardware PIO0 SM2 TX FIFO stalls (should stay 0) */
+	uint32_t txstall_bit = 1u << (PIO_FDEBUG_TXSTALL_LSB + 2u);
+	if(VGA_PIO->fdebug & txstall_bit){
+		VGA_PIO->fdebug = txstall_bit;
+		if(g_vga_frames > 2u)
+			g_vga_underruns++;
+	}
 
+	/* Break DMA chain and disable both channels before aborting (prevents chain re-trigger) */
+	dma_channel_set_irq1_enabled(g_dma_data, false);
+	dma_hw->ch[g_dma_ctrl].al1_ctrl = g_ctrl_cfg_disabled;
+	dma_hw->ch[g_dma_data].al1_ctrl = g_data_cfg_unchained;
+	uint32_t both = (1u << (uint32_t)g_dma_data) | (1u << (uint32_t)g_dma_ctrl);
+	dma_hw->abort = both;
+	while(dma_hw->abort)
+		tight_loop_contents();
+	while(dma_channel_is_busy(g_dma_data) || dma_channel_is_busy(g_dma_ctrl))
+		tight_loop_contents();
+	dma_hw->ints1 = 1u << (uint32_t)g_dma_data;
+
+	/* Resync SM2 to wait cleanly at start of line 0 */
 	pio_sm_set_enabled(VGA_PIO, 2, false);
 	pio_sm_clear_fifos(VGA_PIO, 2);
 	VGA_PIO->sm[2].shiftctrl &= ~PIO_SM0_SHIFTCTRL_AUTOPULL_BITS;
@@ -150,15 +177,22 @@ vga_vsync_irq_handler(void)
 	pio_sm_exec(VGA_PIO, 2, pio_encode_jmp(g_rgb_off));
 	pio_sm_set_enabled(VGA_PIO, 2, true);
 
-	render_scanline(0, linebuf[0]);
-	render_scanline(1, linebuf[1]);
-	g_ready_buf = 1;
-	g_send_line = 1;
-	g_render_line = 2;
+	/* Pre-render first 24 scanlines (16 blank top margin + 8 active text lines) */
+	for(uint32_t i = 0; i < VGA_PREFILL; i++)
+		render_scanline(i, linebuf[i]);
+	g_last_ctrl_slot = 1;
+	g_dma_completed = 0;
+	g_render_line = VGA_PREFILL;
 
-	dma_channel_set_trans_count(g_dma_chan, VGA_LINE_U32, false);
-	dma_channel_set_irq1_enabled(g_dma_chan, true);
-	dma_channel_set_read_addr(g_dma_chan, linebuf[0], true);
+	/* Re-arm ctrl channel at line_ptrs[1], then re-enable and trigger data channel at linebuf[0] */
+	dma_hw->ch[g_dma_ctrl].read_addr = (uintptr_t)&line_ptrs[1];
+	dma_hw->ch[g_dma_ctrl].transfer_count = 1u;
+	dma_hw->ch[g_dma_ctrl].al1_ctrl = g_ctrl_cfg_enabled;
+
+	dma_hw->ch[g_dma_data].al1_ctrl = g_data_cfg_chained;
+	dma_hw->ch[g_dma_data].transfer_count = VGA_LINE_U32;
+	dma_channel_set_irq1_enabled(g_dma_data, true);
+	dma_hw->ch[g_dma_data].al3_read_addr_trig = (uintptr_t)linebuf[0];
 }
 
 static void
@@ -397,24 +431,36 @@ vga_init(void)
 	pio_sm_exec(VGA_PIO, 2, pio_encode_out(pio_null, 32));
 	VGA_PIO->sm[2].shiftctrl |= PIO_SM0_SHIFTCTRL_AUTOPULL_BITS;
 
-	/* Pre-render lines 0 and 1 */
-	render_scanline(0, linebuf[0]);
-	render_scanline(1, linebuf[1]);
-	g_ready_buf = 1;
-	g_send_line = 1;
-	g_render_line = 2;
+	/* Initialize 32-line pointer ring and pre-render lines 0..23 */
+	for(uint32_t i = 0; i < VGA_RING_LINES; i++)
+		line_ptrs[i] = linebuf[i];
+	for(uint32_t i = 0; i < VGA_PREFILL; i++)
+		render_scanline(i, linebuf[i]);
+	g_last_ctrl_slot = 1;
+	g_dma_completed = 0;
+	g_render_line = VGA_PREFILL;
 
-	/* Configure DMA channel -> PIO0 SM2 TX FIFO with hardware byte-swap */
-	g_dma_chan = dma_claim_unused_channel(true);
-	dma_channel_config dcfg = dma_channel_get_default_config(g_dma_chan);
+	/* Give DMA high priority on the RP2040 AHB bus fabric (BUSCTRL_BASE = 0x40030000) */
+	*(volatile uint32_t *)0x40030000u = (1u << 8) | (1u << 12); /* DMA_R | DMA_W */
+
+	/* Configure 2-channel hardware-chained DMA ring:
+	 *   g_dma_data: 20 words -> PIO0 SM2 TX FIFO, chains to g_dma_ctrl
+	 *   g_dma_ctrl: 1 pointer from 128-byte wrapping line_ptrs[] -> g_dma_data read_addr_trig
+	 */
+	g_dma_data = dma_claim_unused_channel(true);
+	g_dma_ctrl = dma_claim_unused_channel(true);
+
+	dma_channel_config dcfg = dma_channel_get_default_config(g_dma_data);
 	channel_config_set_transfer_data_size(&dcfg, DMA_SIZE_32);
 	channel_config_set_read_increment(&dcfg, true);
 	channel_config_set_write_increment(&dcfg, false);
 	channel_config_set_bswap(&dcfg, true);
+	channel_config_set_high_priority(&dcfg, true);
 	channel_config_set_dreq(&dcfg, pio_get_dreq(VGA_PIO, 2, true));
+	channel_config_set_chain_to(&dcfg, (uint)g_dma_ctrl);
 
 	dma_channel_configure(
-		g_dma_chan,
+		g_dma_data,
 		&dcfg,
 		&VGA_PIO->txf[2],
 		linebuf[0],
@@ -422,17 +468,48 @@ vga_init(void)
 		false
 	);
 
-	dma_channel_set_irq1_enabled(g_dma_chan, true);
+	dma_channel_config ccfg = dma_channel_get_default_config(g_dma_ctrl);
+	channel_config_set_transfer_data_size(&ccfg, DMA_SIZE_32);
+	channel_config_set_read_increment(&ccfg, true);
+	channel_config_set_write_increment(&ccfg, false);
+	channel_config_set_ring(&ccfg, false, VGA_RING_BITS);
+	channel_config_set_high_priority(&ccfg, true);
+
+	dma_channel_configure(
+		g_dma_ctrl,
+		&ccfg,
+		&dma_hw->ch[g_dma_data].al3_read_addr_trig,
+		&line_ptrs[1],
+		1u,
+		false
+	);
+
+	/* Save CTRL templates for clean VBLANK chain-break + restart */
+	g_data_cfg_chained = dcfg.ctrl;
+	dma_channel_config dcfg_off = dcfg;
+	channel_config_set_chain_to(&dcfg_off, (uint)g_dma_data);
+	channel_config_set_enable(&dcfg_off, false);
+	g_data_cfg_unchained = dcfg_off.ctrl;
+
+	g_ctrl_cfg_enabled = ccfg.ctrl;
+	dma_channel_config ccfg_off = ccfg;
+	channel_config_set_enable(&ccfg_off, false);
+	g_ctrl_cfg_disabled = ccfg_off.ctrl;
+
+	dma_channel_set_irq1_enabled(g_dma_data, true);
 	irq_set_exclusive_handler(DMA_IRQ_1, vga_dma_irq_handler);
+	irq_set_priority(DMA_IRQ_1, 0x40);
 	irq_set_enabled(DMA_IRQ_1, true);
 
 	/* Enable PIO0_IRQ_0 on PIO IRQ flag 2 (VBLANK frame-lock) */
 	pio_set_irq0_source_enabled(VGA_PIO, pis_interrupt2, true);
 	irq_set_exclusive_handler(PIO0_IRQ_0, vga_vsync_irq_handler);
+	irq_set_priority(PIO0_IRQ_0, 0x40);
 	irq_set_enabled(PIO0_IRQ_0, true);
 
-	/* Start DMA (fills 8-word TX FIFO for line 0), then enable SM2, SM1, and SM0 */
-	dma_channel_start(g_dma_chan);
+	/* Clear any stale TXSTALL flag, start DMA, then enable SM2, SM1, and SM0 */
+	VGA_PIO->fdebug = 1u << (PIO_FDEBUG_TXSTALL_LSB + 2u);
+	dma_channel_start(g_dma_data);
 	pio_sm_set_enabled(VGA_PIO, 2, true);
 	pio_sm_set_enabled(VGA_PIO, 1, true);
 	pio_sm_set_enabled(VGA_PIO, 0, true);
