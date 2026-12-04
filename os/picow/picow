@@ -33,7 +33,7 @@ link
 misc
 	dump
 	uartpico
-	usb_cdc_pico
+	usb_kbd_pico
 	picovga
 	cyw43_bus_pio_spi
 	cyw43_pico

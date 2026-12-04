@@ -41,6 +41,7 @@ extern char __data_end__[];
 extern void serputs(char*, int);
 extern void vga_init(void);
 extern void vga_puts(char*, int);
+extern void usbkbd_start(void);
 
 int main() {
 	char a[1];
@@ -250,6 +251,7 @@ init0(void)
 	o->pgrp->dot = cclone(o->pgrp->slash);
 
 	chandevinit();
+	usbkbd_start();
 
 	if(!waserror()){
 		ksetenv("cputype", "arm", 0);
