@@ -144,32 +144,44 @@ sdstartup()
 
 connectwifi(ssid, pass, ip, gw: string)
 {
-	fd := sys->open("/net/ether0/clone", Sys->ORDWR);
-	if(fd == nil){
-		err(sys->sprint("open /net/ether0/clone: %r"));
-		return;
-	}
 	cmd: string;
 	if(pass != nil && pass != "")
 		cmd = "join " + quote(ssid) + " " + quote(pass);
 	else
 		cmd = "join " + quote(ssid);
 
-	sys->print("init: joining Wi-Fi %q...\n", ssid);
-	if(sys->fprint(fd, "%s", cmd) < 0){
-		err(sys->sprint("wifi join failed: %r"));
-		return;
-	}
-	fd = nil;
-
-	# Wait up to 12s for Wi-Fi link up
 	up := 0;
-	for(i := 0; i < 48; i++){
-		if(wifilinkup()){
-			up = 1;
-			break;
+	for(attempt := 0; attempt < 2 && !up; attempt++){
+		fd := sys->open("/net/ether0/clone", Sys->ORDWR);
+		if(fd == nil){
+			err(sys->sprint("open /net/ether0/clone: %r"));
+			return;
 		}
-		sys->sleep(250);
+		if(attempt == 0)
+			sys->print("init: joining Wi-Fi %q...\n", ssid);
+		else
+			sys->print("init: retrying Wi-Fi %q...\n", ssid);
+		if(sys->fprint(fd, "%s", cmd) < 0){
+			err(sys->sprint("wifi join failed: %r"));
+			fd = nil;
+			if(attempt == 0){
+				sys->sleep(500);
+				continue;
+			}
+			return;
+		}
+		fd = nil;
+
+		# Wait up to 10s per attempt for Wi-Fi link up
+		for(i := 0; i < 40; i++){
+			if(wifilinkup()){
+				up = 1;
+				break;
+			}
+			sys->sleep(250);
+		}
+		if(!up && attempt == 0)
+			sys->sleep(500);
 	}
 	if(!up){
 		err("Wi-Fi link timeout");

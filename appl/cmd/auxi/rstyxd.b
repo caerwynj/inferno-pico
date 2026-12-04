@@ -9,8 +9,7 @@ sys: Sys;
 str: String;
 stderr: ref Sys->FD;
 
-PROBE_INTERVAL: con 1000;	# ms between Styx mount health probes
-PROBE_TIMEOUT:  con 4000;	# ms without reply -> client dead
+TAGDIR: con "/n/rdbg";	# unused mountpoint (avoid /n/local used by /lib/sh/profile)
 
 Rstyxd: module
 {
@@ -19,12 +18,11 @@ Rstyxd: module
 
 #
 # Run under `listen -A` (no authentication/encryption) or normal `listen`.
-# If invoked with command arguments (e.g. `auxi/rstyxd wm/wm wm/sh`), runs
-# that command directly after mounting fd 0; if invoked with no arguments,
-# reads the standard rstyxd length-prefixed command line from fd 0 first.
-# Monitors the mounted client connection and terminates every Limbo prog
-# forked during the session (including NEWPGRP/FORKNS children) on exit or
-# disconnect.
+# If invoked with command arguments (e.g. `auxi/rstyxd sh -i`), runs that
+# command directly after mounting fd 0; if invoked with no arguments, reads
+# the standard rstyxd length-prefixed command line from fd 0 first.
+# When the command exits (normally or on connection EOF), terminates every
+# Limbo prog forked during the session (including NEWPGRP/FORKNS children).
 #
 init(nil: ref Draw->Context, argv: list of string)
 {
@@ -62,7 +60,7 @@ init(nil: ref Draw->Context, argv: list of string)
 		badmod(cmd);
 
 	# Supervisor runs in its own namespace holding the /n/client mount,
-	# WITHOUT the /n/local session tag so killsession never kills us.
+	# WITHOUT the TAGDIR session tag so killsession never kills us.
 	sys->pctl(Sys->FORKNS | Sys->FORKENV | Sys->NEWPGRP, nil);
 
 	if(sys->mount(fd, nil, "/n/client", Sys->MREPL, "") < 0)
@@ -72,33 +70,16 @@ init(nil: ref Draw->Context, argv: list of string)
 	devdir := "/n/client/dev";
 	if(!exists(devdir))
 		devdir = "/n/client";
-	probe := devdir + "/sysname";
 
 	spidch := chan of int;
 	done := chan[1] of int;
 	spawn runcmd(mod, args, netdir, devdir, spidch, done);
 	sesspgrp := <-spidch;
 
-	wpidch := chan of int;
-	dead := chan[1] of string;
-	wstop := chan[1] of int;
-	spawn watchdog(probe, wpidch, dead, wstop);
-	watchpgrp := <-wpidch;
+	<-done;
 
-	reason := "session ended";
-	alt {
-	<-done =>
-		alt {
-		wstop <-= 1 => ;
-		* => ;
-		}
-	reason = <-dead =>
-		;
-	}
-
-	killpgrp(watchpgrp);
 	killsession(netdir, sesspgrp);
-	sys->fprint(stderr, "rstyxd: %s (%s)\n", reason, netdir);
+	sys->fprint(stderr, "rstyxd: session ended (%s)\n", netdir);
 }
 
 loadcmd(cmd: string): Command
@@ -124,14 +105,11 @@ runcmd(mod: Command, args: list of string, netdir, devdir: string,
 	spidch <-= sys->pctl(0, nil);
 
 	if(netdir != nil)
-		sys->bind(netdir, "/n/local", Sys->MAFTER);
+		sys->bind(netdir, TAGDIR, Sys->MAFTER);
 
 	if(sys->bind(devdir, "/dev", Sys->MBEFORE) < 0){
 		sys->fprint(stderr, "rstyxd: cannot bind %s to /dev: %r\n", devdir);
-		alt {
-		done <-= 1 => ;
-		* => ;
-		}
+		done <-= 1;
 		return;
 	}
 	if(!exists("/dev/cursor"))
@@ -158,78 +136,7 @@ runcmd(mod: Command, args: list of string, netdir, devdir: string,
 	* =>
 		;
 	}
-	alt {
-	done <-= 0 => ;
-	* => ;
-	}
-}
-
-probeproc(path: string, res: chan of int)
-{
-	(ok, nil) := sys->stat(path);
-	alt {
-	res <-= (ok >= 0) => ;
-	* => ;
-	}
-}
-
-timerproc(ms: int, pidch: chan of int, ch: chan of int)
-{
-	pidch <-= sys->pctl(0, nil);
-	sys->sleep(ms);
-	alt {
-	ch <-= 1 => ;
-	* => ;
-	}
-}
-
-watchdog(probe: string, wpidch: chan of int, dead: chan of string, stop: chan of int)
-{
-	sys->pctl(Sys->NEWPGRP, nil);
-	wpid := sys->pctl(0, nil);
-	wpidch <-= wpid;
-
-	for(;;){
-		tpidch := chan of int;
-		tick := chan[1] of int;
-		spawn timerproc(PROBE_INTERVAL, tpidch, tick);
-		tpid := <-tpidch;
-		alt {
-		<-stop =>
-			killpgrp(wpid);
-			return;
-		<-tick =>
-			;
-		}
-
-		res := chan[1] of int;
-		tout := chan[1] of int;
-		spawn probeproc(probe, res);
-		spawn timerproc(PROBE_TIMEOUT, tpidch, tout);
-		tpid = <-tpidch;
-		alt {
-		<-stop =>
-			killpgrp(wpid);
-			return;
-		ok := <-res =>
-			killprog(tpid);
-			if(!ok){
-				alt {
-				dead <-= "client disconnected" => ;
-				* => ;
-				}
-				killpgrp(wpid);
-				return;
-			}
-		<-tout =>
-			alt {
-			dead <-= "client timed out" => ;
-			* => ;
-			}
-			killpgrp(wpid);
-			return;
-		}
-	}
+	done <-= 0;
 }
 
 #
@@ -323,12 +230,6 @@ writeprogctl(pidstr, msg: string)
 	fd := sys->open("/prog/" + pidstr + "/ctl", Sys->OWRITE);
 	if(fd != nil)
 		sys->fprint(fd, "%s", msg);
-}
-
-killprog(pid: int)
-{
-	if(pid > 0)
-		writeprogctl(string pid, "kill");
 }
 
 killpgrp(pid: int)
