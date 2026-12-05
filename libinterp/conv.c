@@ -23,9 +23,26 @@ struct Addr
 
 #pragma	varargck	type	"a"	Addr*
 
+#ifndef PICO_ON_DEVICE
 char*	opnam[256];
+#endif
 int	iconv(Fmt*);
 int	aconv(Fmt*);
+
+#ifdef PICO_ON_DEVICE
+static char*
+opname(int op)
+{
+	int j;
+
+	for(j = 0; keywds[j].name != nil; j++)
+		if(keywds[j].op == op)
+			return keywds[j].name;
+	return "?";
+}
+#else
+#define opname(op) opnam[op]
+#endif
 
 int
 aconv(Fmt *f)
@@ -56,9 +73,12 @@ Dconv(Fmt *f)
 	static int init;
 
 	if(init == 0) {
+#ifndef PICO_ON_DEVICE
 		for(j = 0; keywds[j].name != nil; j++)
 			opnam[keywds[j].op] = keywds[j].name;
-
+#else
+		USED(j);
+#endif
 		fmtinstall('a', aconv);
 		init = 1;
 	}
@@ -69,12 +89,12 @@ Dconv(Fmt *f)
 
 	switch(keywds[i->op].terminal) {
 	case TOKI0:
-		sprint(buf, "%s", opnam[i->op]);
+		sprint(buf, "%s", opname(i->op));
 		break;
 	case TOKI1:
 		d.a = i->d;
 		d.mode = UDST(i->add);
-		sprint(buf, "%s\t%a", opnam[i->op], &d);
+		sprint(buf, "%s\t%a", opname(i->op), &d);
 		break;
 	case TOKI3:
 		d.a = i->d;
@@ -83,16 +103,16 @@ Dconv(Fmt *f)
 		s.mode = USRC(i->add);
 		switch(i->add&ARM) {
 		default:
-			sprint(buf, "%s\t%a, %a", opnam[i->op], &s, &d);
+			sprint(buf, "%s\t%a, %a", opname(i->op), &s, &d);
 			break;
 		case AXIMM:
-			sprint(buf, "%s\t%a, $%d, %a", opnam[i->op], &s, i->reg, &d);
+			sprint(buf, "%s\t%a, $%d, %a", opname(i->op), &s, i->reg, &d);
 			break;
 		case AXINF:
-			sprint(buf, "%s\t%a, %d(fp), %a", opnam[i->op], &s, i->reg, &d);
+			sprint(buf, "%s\t%a, %d(fp), %a", opname(i->op), &s, i->reg, &d);
 			break;
 		case AXINM:
-			sprint(buf, "%s\t%a, %d(mp), %a", opnam[i->op], &s, i->reg, &d);
+			sprint(buf, "%s\t%a, %d(mp), %a", opname(i->op), &s, i->reg, &d);
 			break;
 		}
 		break;
@@ -101,7 +121,7 @@ Dconv(Fmt *f)
 		d.mode = UDST(i->add);
 		s.a = i->s;
 		s.mode = USRC(i->add);
-		sprint(buf, "%s\t%a, %a", opnam[i->op], &s, &d);
+		sprint(buf, "%s\t%a, %a", opname(i->op), &s, &d);
 		break;
 	}
 

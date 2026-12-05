@@ -17,9 +17,9 @@ enum
 	Nqidhash = 32,
 	QIDMASK = ((vlong)1<<48)-1,
 #ifdef PICO_ON_DEVICE
-	MAXFDATA	= 2048,
-	MAXRPCDEF		= IOHDRSZ+MAXFDATA,	/* initial/default */
-	MAXRPCMAX	= IOHDRSZ+MAXFDATA,	/* keep RPC buffers compact on RP2040 */
+	MAXFDATA	= 8192,
+	MAXRPCDEF		= IOHDRSZ+MAXFDATA,	/* match host libdraw Displaybufsize */
+	MAXRPCMAX	= IOHDRSZ+MAXFDATA,
 #else
 	MAXFDATA	= 8192,
 	MAXRPCDEF		= IOHDRSZ+MAXFDATA,	/* initial/default */
@@ -133,6 +133,56 @@ static char	Edupfid[]	= "fid in use";
 static char	Eaccess[] = "read/write -- not open in suitable mode";
 static char	Ecount[] = "read/write -- count too big";
 int	exdebug = 0;
+
+#ifdef PICO_ON_DEVICE
+static struct {
+	Lock	l;
+	Rendez	r;
+	int	busy;
+	Exq	q;
+	uchar	data[MAXRPCDEF];
+} exbig;
+
+static int
+exbigfree(void *v)
+{
+	USED(v);
+	return !exbig.busy;
+}
+
+static Exq*
+exallocbig(void)
+{
+	for(;;){
+		lock(&exbig.l);
+		if(!exbig.busy){
+			exbig.busy = 1;
+			unlock(&exbig.l);
+			memset(&exbig.q, 0, sizeof(Exq));
+			exbig.q.buf = exbig.data;
+			exbig.q.bsize = sizeof(exbig.data);
+			return &exbig.q;
+		}
+		unlock(&exbig.l);
+		sleep(&exbig.r, exbigfree, nil);
+	}
+}
+
+static void
+exfreebuf(Exq *q)
+{
+	if(q == nil)
+		return;
+	if(q == &exbig.q){
+		lock(&exbig.l);
+		exbig.busy = 0;
+		unlock(&exbig.l);
+		wakeup(&exbig.r);
+		return;
+	}
+	free(q);
+}
+#endif
 
 int
 export(int fd, char *dir, int async)
@@ -274,10 +324,80 @@ exportproc(void *a)
 	exportinit();
 
 	for(;;){
-
+		q = nil;
 		msize = fs->msize;
 		if(msize == 0)
 			msize = MAXRPCDEF;
+#ifdef PICO_ON_DEVICE
+		{
+			uchar hdr[BIT32SZ], tmp[256];
+			int len, need, m, mtype;
+			u32int rcount;
+
+			m = exreadn(fs->io, hdr, BIT32SZ);
+			if(m < BIT32SZ){
+				n = (m < 0) ? -1 : 0;
+				break;
+			}
+			len = GBIT32(hdr);
+			if(len <= BIT32SZ || len > msize){
+				kwerrstr("bad length in Styx message header");
+				n = -1;
+				break;
+			}
+			if(len <= (int)sizeof(tmp)){
+				memmove(tmp, hdr, BIT32SZ);
+				m = exreadn(fs->io, tmp+BIT32SZ, len-BIT32SZ);
+				if(m < len-BIT32SZ){
+					n = (m < 0) ? -1 : 0;
+					break;
+				}
+				/* Peek 9P header without calling convM2S (which mutates buf in place) */
+				mtype = tmp[BIT32SZ];
+				if(mtype == Tread && len >= BIT32SZ+BIT8SZ+BIT16SZ+BIT32SZ+BIT64SZ+BIT32SZ){
+					rcount = GBIT32(tmp + BIT32SZ+BIT8SZ+BIT16SZ+BIT32SZ+BIT64SZ);
+					need = (rcount > 1024) ? (1024 + IOHDRSZ) : ((int)rcount + IOHDRSZ);
+					if(need < 384)
+						need = 384;
+					if(need > msize)
+						need = msize;
+				}else if(mtype == Tstat){
+					need = 512;
+					if(need > msize)
+						need = msize;
+				}else{
+					need = 384;
+					if(need > msize)
+						need = msize;
+				}
+				for(n=0;; n++){
+					q = mallocz(sizeof(*q)+need, 0);
+					if(q != nil || n > 6000)
+						break;
+					tsleep(&up->sleep, return0, nil, 100);
+				}
+				if(q == nil){
+					kwerrstr("out of memory: read request");
+					n = -1;
+					break;
+				}
+				memset(q, 0, sizeof(*q));
+				q->buf = (uchar*)q + sizeof(*q);
+				q->bsize = need;
+				memmove(q->buf, tmp, len);
+				n = len;
+			}else{
+				q = exallocbig();
+				memmove(q->buf, hdr, BIT32SZ);
+				m = exreadn(fs->io, q->buf+BIT32SZ, len-BIT32SZ);
+				if(m < len-BIT32SZ){
+					n = (m < 0) ? -1 : 0;
+					break;
+				}
+				n = len;
+			}
+		}
+#else
 		for(n=0;; n++){	/* we don't use smalloc, to avoid memset */
 			q = mallocz(sizeof(*q)+msize, 0);
 			if(q != nil || n > 6000)
@@ -298,11 +418,16 @@ exportproc(void *a)
 		n = exreadmsg(fs->io, q->buf, msize);	/* TO DO: avoid copy */
 		if(n <= 0)
 			break;
+#endif
 		if(convM2S(q->buf, n, &q->in) != n){
 			kwerrstr("bad T-message");
 			n = -1;
 			break;
 		}
+#ifdef PICO_ON_DEVICE
+		if(q->in.type == Tread && q->in.count > (u32int)(q->bsize - IOHDRSZ))
+			q->in.count = q->bsize - IOHDRSZ;
+#endif
 		type = q->in.type;
 		if(type < Tversion || type >= Tmax || type&1 || type == Terror){
 			kwerrstr("invalid T-message type %d", type);
@@ -357,8 +482,8 @@ exportproc(void *a)
 		exq.tail = q;
 		unlock(&exq.l);
 #ifdef PICO_ON_DEVICE
-		if(exq.nslaves == 0){
-			exq.nslaves = 1;
+		if(exq.qwait.head == nil && exq.nslaves < 3){
+			exq.nslaves++;
 			kproc("exslave", exslave, nil, 0);
 		}
 #else
@@ -375,7 +500,11 @@ exportproc(void *a)
 			print("exportproc %ld shut down\n", up->pid);
 	}
 
+#ifdef PICO_ON_DEVICE
+	exfreebuf(q);
+#else
 	free(q);
+#endif
 	exshutdown(fs);
 	async = fs->async;
 	exfree(fs);
@@ -447,7 +576,11 @@ exfreeq(Exq *q)
 		free(fq);
 	}
 	exfree(q->export);
+#ifdef PICO_ON_DEVICE
+	exfreebuf(q);
+#else
 	free(q);
+#endif
 }
 
 static void

@@ -24,6 +24,10 @@ void clockinit(void);
 uvlong getcpuid(void);
 char* getconf(char*);
 char* sdspipartconf(void);
+void screeninit(void);
+void screenconsinit(void);
+void buttons_pico_init(void);
+void buttons_pico_poll(void);
 
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);

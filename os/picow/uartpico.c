@@ -1,10 +1,6 @@
 /*
- * Console UART stub + USB Host HID keyboard glue for Pimoroni Pico VGA Demo Base.
- *
- * GP0/GP1 are VGA Red0/Red1 (so UART0 is unused), and RP2040's native USB
- * controller runs in Host mode (usb_kbd_pico.c) for a USB keyboard.
- * This driver keeps devuart's console queue (kbdq) initialized and feeds
- * decoded USB keyboard characters into kbdputc(kbdq, ch).
+ * USB CDC ACM virtual UART driver for Inferno console on Pimoroni Pico VGA Demo Base.
+ * Uses usb_cdc_pico.c (/dev/ttyACM0 on host) instead of UART0 (GP0/GP1 are VGA Red).
  */
 
 #include "u.h"
@@ -17,74 +13,17 @@
 #include "../port/uart.h"
 #include "archpico.h"
 
-extern void usbkbd_hw_init(void);
-extern void usbkbd_task(void);
-extern int  usbkbd_has_work(void);
+extern void usb_cdc_init(void);
+extern void usb_cdc_set_rx_cb(void (*cb)(uchar));
+extern void usb_cdc_putc(int c);
+extern void usb_cdc_write(const char *s, int n);
+extern int  usb_cdc_getc_nonblock(void);
 
 extern PhysUart picophysuart;
 
-static Rendez usbkbd_r;
-
-static int
-usbkbd_cond(void *arg)
-{
-	USED(arg);
-	return usbkbd_has_work();
-}
-
-void
-usbkbd_emit(int ch)
-{
-	if(kbdq != nil)
-		kbdputc(kbdq, ch);
-}
-
-void
-usbkbd_log(const char *msg)
-{
-	if(msg != nil)
-		print("%s", msg);
-}
-
-void
-usbkbd_sleep_ms(int ms)
-{
-	if(ms <= 0)
-		return;
-	tsleep(&up->sleep, return0, nil, ms);
-}
-
-void
-usbkbd_wakeup(void)
-{
-	wakeup(&usbkbd_r);
-}
-
-void
-usbkbd_wait_ms(int ms)
-{
-	if(ms <= 0)
-		ms = 1;
-	tsleep(&usbkbd_r, usbkbd_cond, nil, ms);
-}
-
-static void
-usbkbd_kproc(void *arg)
-{
-	USED(arg);
-	usbkbd_task();
-}
-
-void
-usbkbd_start(void)
-{
-	usbkbd_hw_init();
-	kproc("usbkbd", usbkbd_kproc, nil, 0);
-}
-
 static Uart picouart = {
 	.regs	= (u32int*)0,
-	.name	= "usbkbd",
+	.name	= "usbcdc",
 	.freq	= 125000000,
 	.phys	= &picophysuart,
 };
@@ -101,16 +40,30 @@ pnp(void)
 }
 
 static void
+usb_rx_callback(uchar c)
+{
+	if(c == '\r')
+		c = '\n';
+	else if(c == 0x7f)
+		c = '\b';
+	uartrecv(&picouart, c);
+	usb_cdc_putc(c);
+}
+
+static void
 enable(Uart *uart, int ie)
 {
 	USED(uart);
 	USED(ie);
+	usb_cdc_init();
+	usb_cdc_set_rx_cb(usb_rx_callback);
 }
 
 static void
 disable(Uart *uart)
 {
 	USED(uart);
+	usb_cdc_set_rx_cb(nil);
 }
 
 static void
@@ -210,14 +163,17 @@ void
 putc(Uart *uart, int c)
 {
 	USED(uart);
-	USED(c);
+	usb_cdc_putc(c);
 }
 
 int
 getc(Uart *uart)
 {
+	int c;
 	USED(uart);
-	return -1;
+	while((c = usb_cdc_getc_nonblock()) < 0)
+		;
+	return c;
 }
 
 void

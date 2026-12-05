@@ -17,12 +17,14 @@ init()
 
 	sys->bind("/", "/", Sys->MREPL);
 	dobind("#p", "/prog", sys->MREPL);	# prog
-	dobind("#c", "/dev", sys->MREPL); 	# console
+	dobind("#c", "/dev", sys->MREPL);	# console & keyboard
+	dobind("#i", "/dev", sys->MAFTER);	# draw
+	dobind("#m", "/dev", sys->MAFTER);	# pointer & cursor
 	dobind("#S", "/dev", sys->MAFTER);	# sd card
 	sys->bind("#d", "/fd", Sys->MREPL);
 	sys->bind("#e", "/env", sys->MREPL|sys->MCREATE);	# environment
 
-	setsysname("ipico");			# set system name
+	setsysname("houseboy");			# set system name
 	sys->chdir("/");
 
 	sdstartup();
@@ -39,8 +41,12 @@ sdstartup()
 {
 	cfg, dev, cfgname: string;
 	devs := "/dev/sdM0/dos" :: "/dev/sdM0/data" :: nil;
-	names := "/vgaboard.cfg" :: "/picow.cfg" :: "/picocalc.cfg" :: nil;
+	names := "/houseboy.cfg" :: "/picow.cfg" :: "/picocalc.cfg" :: nil;
 	for(dl := devs; dl != nil && cfg == nil; dl = tl dl){
+		tfd := sys->open(hd dl, Sys->OREAD);
+		if(tfd == nil)
+			continue;
+		tfd = nil;
 		for(nl := names; nl != nil && cfg == nil; nl = tl nl){
 			cfg = readfatfile(hd dl, hd nl);
 			if(cfg != nil){
@@ -246,7 +252,7 @@ wifilinkup(): int
 	return contains(s, "linkup: 1");
 }
 
-fatcatproc(dev, path: string, outfd: ref Sys->FD, sync: chan of int)
+fatcatproc(dev, path: string, outfd: ref Sys->FD, sync, done: chan of int)
 {
 	sys->pctl(Sys->FORKFD, nil);
 	sys->dup(outfd.fd, 1);
@@ -259,14 +265,15 @@ fatcatproc(dev, path: string, outfd: ref Sys->FD, sync: chan of int)
 	sync <-= 1;
 
 	fat := load Command "/dis/fat.dis";
-	if(fat == nil)
-		return;
-	{
-		fat->init(nil, "fat" :: "cat" :: dev :: path :: nil);
-	} exception {
-	* =>
-		;
+	if(fat != nil){
+		{
+			fat->init(nil, "fat" :: "cat" :: dev :: path :: nil);
+		} exception {
+		* =>
+			;
+		}
 	}
+	done <-= 1;
 }
 
 readfatfile(dev, path: string): string
@@ -275,7 +282,8 @@ readfatfile(dev, path: string): string
 	if(sys->pipe(p) < 0)
 		return nil;
 	sync := chan of int;
-	spawn fatcatproc(dev, path, p[1], sync);
+	done := chan of int;
+	spawn fatcatproc(dev, path, p[1], sync, done);
 	<-sync;
 	p[1] = nil;
 
@@ -290,6 +298,7 @@ readfatfile(dev, path: string): string
 		total += n;
 	}
 	p[0] = nil;
+	<-done;
 	if(len out == 0)
 		return nil;
 	return out;

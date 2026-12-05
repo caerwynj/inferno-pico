@@ -1,4 +1,8 @@
+#ifdef PICO_ON_DEVICE
+void	(*const optab[256])(void) =
+#else
 void	(*optab[256])(void) =
+#endif
 {
 	badop,
 	alt,

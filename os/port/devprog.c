@@ -34,7 +34,11 @@ enum
 /*
  * must be in same order as enum
  */
+#ifdef PICO_ON_DEVICE
+static const Dirtab progdir[] =
+#else
 Dirtab progdir[] =
+#endif
 {
 	"ctl",		{Qctl},		0,			0200,
 	"dbgctl",	{Qdbgctl},	0,			0600,
@@ -203,7 +207,7 @@ proggen(Chan *c, char *name, Dirtab *tab, int zi, int s, Dir *dp)
 
 	if(s >= nelem(progdir))
 		return -1;
-	tab = &progdir[s];
+	tab = (Dirtab*)&progdir[s];
 	path = PATH(c->qid);
 
 	acquire();
@@ -1385,7 +1389,11 @@ dbgxec(Prog *p)
 	Progctl *ctl;
 	int op, pc, n;
 	char buf[ERRMAX+10];
+#ifdef PICO_ON_DEVICE
+	extern void (* const dec[])(void);
+#else
 	extern void (*dec[])(void);
+#endif
 
 	env = p->osenv;
 	ctl = env->debug;

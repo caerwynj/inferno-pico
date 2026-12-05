@@ -43,13 +43,21 @@ uartenable(Uart *p)
 	Uart **l;
 
 	if(p->iq == nil){
+#ifdef PICO_ON_DEVICE
+		if((p->iq = qopen(512, 0, uartflow, p)) == nil)
+#else
 		if((p->iq = qopen(4*1024, 0, uartflow, p)) == nil)
+#endif
 			return nil;
 	}
 	else
 		qreopen(p->iq);
 	if(p->oq == nil){
+#ifdef PICO_ON_DEVICE
+		if((p->oq = qopen(128, 0, uartkick, p)) == nil){
+#else
 		if((p->oq = qopen(4*1024, 0, uartkick, p)) == nil){
+#endif
 			qfree(p->iq);
 			p->iq = nil;
 			return nil;

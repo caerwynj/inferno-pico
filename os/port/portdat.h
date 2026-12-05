@@ -438,7 +438,11 @@ enum
 	Proc_traceme,
 	Proc_exitbig,
 
+#ifdef PICO_ON_DEVICE
+	NERR		= 12,
+#else
 	NERR		= 30,
+#endif
 
 	Unknown		= 0,
 	IdleGC,

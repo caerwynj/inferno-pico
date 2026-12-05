@@ -56,7 +56,7 @@
 #define EP2_OUT_BUF  ((volatile uint8_t *)(USBCTRL_DPRAM_BASE + EP2_OUT_BUF_OFF))
 #define EP2_IN_BUF   ((volatile uint8_t *)(USBCTRL_DPRAM_BASE + EP2_IN_BUF_OFF))
 
-#define CDC_TX_BUFSZ 1024u
+#define CDC_TX_BUFSZ 512u
 #define CDC_RX_BUFSZ 256u
 
 static const uint8_t dev_desc[18] = {
@@ -142,7 +142,7 @@ static const uint8_t cfg_desc[67] = {
 
 static const char *const usb_strings[] = {
 	"Inferno",
-	"Pico W VGA Console",
+	"HouseBoy Console",
 	"0001"
 };
 

@@ -11,12 +11,16 @@
 static spin_lock_t *hw_lock;
 static alarm_pool_t *alarm_pool;
 
+extern void usb_cdc_init(void);
+extern void usb_cdc_write(const char *s, int n);
+
 void
 archinit(void)
 {
 	/* initialization for libpico (skip stdio_init_all so GP0/GP1 stay VGA Red) */
 	clocks_init();
 	hw_lock = spin_lock_init(PICO_SPINLOCK_ID_OS1);
+	usb_cdc_init();
 }
 
 void
@@ -127,11 +131,21 @@ getcpuid(void)
 }
 
 
+static Lock serlock;
+
 void 
 serputs(char *s, int n)
 {
-	USED(s);
-	USED(n);
+	int locked = 0;
+	if(islo() && getipsr() == 0){
+		lock(&serlock);
+		locked = 1;
+	}else if(canlock(&serlock)){
+		locked = 1;
+	}
+	usb_cdc_write(s, n);
+	if(locked)
+		unlock(&serlock);
 }
 
 void

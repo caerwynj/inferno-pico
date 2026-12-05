@@ -39,9 +39,6 @@ extern char __bss_end__[];
 extern char __data_end__[];
 
 extern void serputs(char*, int);
-extern void vga_init(void);
-extern void vga_puts(char*, int);
-extern void usbkbd_start(void);
 
 int main() {
 	char a[1];
@@ -52,9 +49,8 @@ int main() {
 	machinit();
 	
 	archinit();
-	vga_init();
 	serwrite = serputs;
-	screenputs = vga_puts;
+	screenputs = 0;
 	
 	conf.nmach = 1;
 
@@ -62,7 +58,7 @@ int main() {
 	confinit();
 	xinit();
 
-	print("Hello, inferno! (Pimoroni Pico VGA Demo Base)\n");
+	print("Hello, inferno! (HouseBoy Pico-GB)\n");
 	print("stack %x  pc  %x  main  %x\n", &n, getcallerpc(main), main);
 	print("sp %x  pc %x,   end %x\n", a,  getpc(), end);
 	print("stacklimit %x, heaplimit %x, stacktop %x\n", __StackLimit, __HeapLimit, __StackTop);
@@ -78,6 +74,8 @@ int main() {
 	timersinit();
 	clockinit();
 	printinit();
+	screeninit();
+	buttons_pico_init();
 	//swcursorinit();
 
 	
@@ -119,7 +117,7 @@ confinit(void)
 	conf.npage = conf.npage0 + conf.npage1;
 	conf.ialloc = (((conf.npage*(main_pool_pcnt))/100)/2)*BY2PG;
 
-	conf.nproc = 13 + ((conf.npage*BY2PG)/MB)*5;
+	conf.nproc = 9 + ((conf.npage*BY2PG)/MB)*5;
 	conf.nmach = 1;
 
 	active.machs = 1;
@@ -138,7 +136,7 @@ poolsizeinit(void)
 	nb = conf.npage*BY2PG;
 	poolsize(mainmem, (nb*main_pool_pcnt)/100, 0);
 	poolsize(heapmem, (nb*heap_pool_pcnt)/100, 0);
-	poolsize(imagmem, (nb*image_pool_pcnt)/100, 1);
+	poolsize(imagmem, (nb*image_pool_pcnt)/100, 0);
 }
 
 
@@ -251,7 +249,8 @@ init0(void)
 	o->pgrp->dot = cclone(o->pgrp->slash);
 
 	chandevinit();
-	usbkbd_start();
+	screenconsinit();
+	addclock0link(buttons_pico_poll, 10);
 
 	if(!waserror()){
 		ksetenv("cputype", "arm", 0);

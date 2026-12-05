@@ -304,7 +304,11 @@ drawclip(Memimage *dst, Rectangle *r, Memimage *src, Point *p0, Memimage *mask, 
 /*
  * Conversion tables.
  */
+#ifdef PICO_ON_DEVICE
+#include "replbit.h"
+#else
 static uchar replbit[1+8][256];		/* replbit[x][y] is the replication of the x-bit quantity y to 8-bit depth */
+#endif
 
 /*
  * bitmap of how to replicate n bits to fill 8, for 1 ≤ n ≤ 8.
@@ -347,6 +351,7 @@ mktables(void)
 	fmtinstall('P', Pfmt);
 	tablesbuilt = 1;
 
+#ifndef PICO_ON_DEVICE
 	/* bit replication up to 8 bits */
 	for(i=0; i<256; i++){
 		for(j=0; j<=8; j++){	/* j <= 8 [sic] */
@@ -354,6 +359,9 @@ mktables(void)
 			replbit[j][i] = (small*replmul[j])>>8;
 		}
 	}
+#else
+	USED(i); USED(j); USED(small); USED(replmul);
+#endif
 }
 
 static uchar ones = 0xff;
@@ -480,7 +488,11 @@ struct Dbuf
 	Param spar, mpar, dpar;
 	int inuse;
 };
+#ifdef PICO_ON_DEVICE
+static Dbuf dbuf[1];
+#else
 static Dbuf dbuf[10];
+#endif
 
 static Dbuf*
 allocdbuf(void)
@@ -1269,7 +1281,8 @@ readnbit(Param *p, uchar *buf, int y)
 {
 	Buffer b;
 	Memimage *img;
-	uchar *repl, *r, *w, *ow, bits;
+	const uchar *repl;
+	uchar *r, *w, *ow, bits;
 	int i, n, sh, depth, x, dx, npack, nbits;
 
 	b.rgba = (ulong*)buf;
@@ -1491,7 +1504,8 @@ readbyte(Param *p, uchar *buf, int y)
 	Buffer b;
 	Memimage *img;
 	int dx, isgrey, convgrey, alphaonly, copyalpha, i, nb;
-	uchar *begin, *end, *r, *w, *rrepl, *grepl, *brepl, *arepl, *krepl;
+	uchar *begin, *end, *r, *w;
+	const uchar *rrepl, *grepl, *brepl, *arepl, *krepl;
 	uchar ured, ugrn, ublu;
 	ulong u;
 
