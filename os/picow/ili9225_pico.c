@@ -1,5 +1,5 @@
 /*
- * RP2040 hardware SPI0 driver for ILI9225 176x220 16-bit RGB565 TFT LCD
+ * RP2040 hardware SPI0 driver for ILI9225 220x176 (landscape) 16-bit RGB565 TFT LCD
  * on HouseBoy (Pico-GB wiring on Raspberry Pi Pico W).
  *
  * Pinout:
@@ -31,8 +31,13 @@
 
 #define LCD_SPI_BAUD	20000000u	/* 20 MHz SPI0 */
 
-#define LCD_WID		176
-#define LCD_HT		220
+#define LCD_NATIVE_W	176
+#define LCD_NATIVE_H	220
+#define LCD_WID		220
+#define LCD_HT		176
+
+/* Set to 1 to rotate landscape 180 degrees (90 CW vs 270 CW) */
+#define LCD_LANDSCAPE_FLIP	1
 
 /* ILI9225 register addresses */
 #define ILI9225_DRIVER_OUTPUT_CTRL	0x01
@@ -114,12 +119,33 @@ ili9225_write_reg(uint8_t reg, uint16_t val)
 static void
 ili9225_set_window(int x0, int y0, int x1, int y1)
 {
-	ili9225_write_reg(ILI9225_HORIZONTAL_WINDOW_ADDR1, (uint16_t)(x1 - 1));
-	ili9225_write_reg(ILI9225_HORIZONTAL_WINDOW_ADDR2, (uint16_t)x0);
-	ili9225_write_reg(ILI9225_VERTICAL_WINDOW_ADDR1, (uint16_t)(y1 - 1));
-	ili9225_write_reg(ILI9225_VERTICAL_WINDOW_ADDR2, (uint16_t)y0);
-	ili9225_write_reg(ILI9225_RAM_ADDR_SET1, (uint16_t)x0);
-	ili9225_write_reg(ILI9225_RAM_ADDR_SET2, (uint16_t)y0);
+#if LCD_LANDSCAPE_FLIP
+	/* ENTRY_MODE 0x1018: BGR=1, ID1=0 (V dec), ID0=1 (H inc), AM=1 (V fast) */
+	uint16_t hsa = (uint16_t)y0;
+	uint16_t hea = (uint16_t)(y1 - 1);
+	uint16_t vsa = (uint16_t)(LCD_NATIVE_H - 1 - (x1 - 1));
+	uint16_t vea = (uint16_t)(LCD_NATIVE_H - 1 - x0);
+
+	ili9225_write_reg(ILI9225_HORIZONTAL_WINDOW_ADDR1, hea);
+	ili9225_write_reg(ILI9225_HORIZONTAL_WINDOW_ADDR2, hsa);
+	ili9225_write_reg(ILI9225_VERTICAL_WINDOW_ADDR1, vea);
+	ili9225_write_reg(ILI9225_VERTICAL_WINDOW_ADDR2, vsa);
+	ili9225_write_reg(ILI9225_RAM_ADDR_SET1, hsa);
+	ili9225_write_reg(ILI9225_RAM_ADDR_SET2, vea);
+#else
+	/* ENTRY_MODE 0x1028: BGR=1, ID1=1 (V inc), ID0=0 (H dec), AM=1 (V fast) */
+	uint16_t hsa = (uint16_t)(LCD_NATIVE_W - 1 - (y1 - 1));
+	uint16_t hea = (uint16_t)(LCD_NATIVE_W - 1 - y0);
+	uint16_t vsa = (uint16_t)x0;
+	uint16_t vea = (uint16_t)(x1 - 1);
+
+	ili9225_write_reg(ILI9225_HORIZONTAL_WINDOW_ADDR1, hea);
+	ili9225_write_reg(ILI9225_HORIZONTAL_WINDOW_ADDR2, hsa);
+	ili9225_write_reg(ILI9225_VERTICAL_WINDOW_ADDR1, vea);
+	ili9225_write_reg(ILI9225_VERTICAL_WINDOW_ADDR2, vsa);
+	ili9225_write_reg(ILI9225_RAM_ADDR_SET1, hea);
+	ili9225_write_reg(ILI9225_RAM_ADDR_SET2, vsa);
+#endif
 }
 
 int
@@ -174,10 +200,14 @@ ili9225_init(void)
 	ili9225_write_reg(ILI9225_POWER_CTRL2, 0x103B);
 	busy_wait_us(50000);
 
-	/* Display and entry mode: 176x220 portrait, RGB565 (BGR=1), H-inc, V-inc */
+	/* Display and entry mode: 220x176 landscape, RGB565 (BGR=1), AM=1 */
 	ili9225_write_reg(ILI9225_DRIVER_OUTPUT_CTRL, 0x011C);
 	ili9225_write_reg(ILI9225_LCD_AC_DRIVING_CTRL, 0x0100);
-	ili9225_write_reg(ILI9225_ENTRY_MODE, 0x1030);
+#if LCD_LANDSCAPE_FLIP
+	ili9225_write_reg(ILI9225_ENTRY_MODE, 0x1018);
+#else
+	ili9225_write_reg(ILI9225_ENTRY_MODE, 0x1028);
+#endif
 	ili9225_write_reg(ILI9225_DISP_CTRL1, 0x0000);
 	ili9225_write_reg(ILI9225_BLANK_PERIOD_CTRL1, 0x0808);
 	ili9225_write_reg(ILI9225_FRAME_CYCLE_CTRL, 0x1100);

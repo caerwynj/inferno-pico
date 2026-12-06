@@ -27,14 +27,14 @@
 #include "font8x16.h"
 
 enum {
-	Wid	= 176,
-	Ht	= 220,
+	Wid	= 220,
+	Ht	= 176,
 	Depth	= 8,
 	FontW	= 8,
 	FontH	= 16,
 	HdrH	= 18,
-	Cols	= Wid / FontW,			/* 22 columns */
-	Rows	= (Ht - HdrH - 2) / FontH,	/* 12 rows */
+	Cols	= Wid / FontW,			/* 27 columns */
+	Rows	= (Ht - HdrH - 2) / FontH,	/* 9 rows */
 	Tabstop	= 4,
 };
 

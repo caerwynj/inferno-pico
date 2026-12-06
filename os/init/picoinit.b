@@ -252,7 +252,7 @@ wifilinkup(): int
 	return contains(s, "linkup: 1");
 }
 
-fatcatproc(dev, path: string, outfd: ref Sys->FD, sync, done: chan of int)
+fatcatproc(dev, path: string, outfd: ref Sys->FD, sync: chan of int)
 {
 	sys->pctl(Sys->FORKFD, nil);
 	sys->dup(outfd.fd, 1);
@@ -273,7 +273,6 @@ fatcatproc(dev, path: string, outfd: ref Sys->FD, sync, done: chan of int)
 			;
 		}
 	}
-	done <-= 1;
 }
 
 readfatfile(dev, path: string): string
@@ -282,8 +281,7 @@ readfatfile(dev, path: string): string
 	if(sys->pipe(p) < 0)
 		return nil;
 	sync := chan of int;
-	done := chan of int;
-	spawn fatcatproc(dev, path, p[1], sync, done);
+	spawn fatcatproc(dev, path, p[1], sync);
 	<-sync;
 	p[1] = nil;
 
@@ -298,7 +296,7 @@ readfatfile(dev, path: string): string
 		total += n;
 	}
 	p[0] = nil;
-	<-done;
+	sys->sleep(20);
 	if(len out == 0)
 		return nil;
 	return out;
