@@ -27,7 +27,8 @@ init()
 	setsysname("houseboy");			# set system name
 	sys->chdir("/");
 
-	sdstartup();
+	if(sdstartup())
+		return;
 
 	sh := load Command "/dis/tiny/sh.dis";
 	if(sh == nil){
@@ -37,7 +38,7 @@ init()
 	spawn sh->init(nil, "sh" :: nil);
 }
 
-sdstartup()
+sdstartup(): int
 {
 	cfg, dev, cfgname: string;
 	devs := "/dev/sdM0/dos" :: "/dev/sdM0/data" :: nil;
@@ -138,14 +139,11 @@ sdstartup()
 		rmod := load Command "/dis/rcpu.dis";
 		if(rmod != nil){
 			sys->print("init: autorcpu -> %s\n", rcpu);
-			{
-				rmod->init(nil, "rcpu" :: nil);
-			} exception {
-			* =>
-				sys->print("init: rcpu failed\n");
-			}
+			spawn rmod->init(nil, "rcpu" :: "-s" :: nil);
+			return 1;
 		}
 	}
+	return 0;
 }
 
 connectwifi(ssid, pass, ip, gw: string)

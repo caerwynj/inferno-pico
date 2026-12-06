@@ -3,6 +3,7 @@ implement Rcpu;
 include "sys.m";
 	sys: Sys;
 include "draw.m";
+include "sh.m";
 
 Rcpu: module
 {
@@ -23,6 +24,7 @@ init(nil: ref Draw->Context, argv: list of string)
 
 	dir := "/dev";
 	port := "17010";
+	fallbacksh := 0;
 
 	while(argv != nil && len hd argv > 1 && (hd argv)[0] == '-'){
 		opt := hd argv;
@@ -38,6 +40,8 @@ init(nil: ref Draw->Context, argv: list of string)
 				usage();
 			port = hd argv;
 			argv = tl argv;
+		"-s" =>
+			fallbacksh = 1;
 		* =>
 			usage();
 		}
@@ -68,31 +72,50 @@ init(nil: ref Draw->Context, argv: list of string)
 	cfd := sys->open("/net/tcp/clone", Sys->ORDWR);
 	if(cfd == nil){
 		sys->fprint(sys->fildes(2), "rcpu: open /net/tcp/clone: %r\n");
+		if(fallbacksh)
+			launchsh();
 		raise "fail:dial";
 	}
 	buf := array[32] of byte;
 	nr := sys->read(cfd, buf, len buf);
 	if(nr <= 0){
 		sys->fprint(sys->fildes(2), "rcpu: read clone: %r\n");
+		if(fallbacksh)
+			launchsh();
 		raise "fail:dial";
 	}
 	cno := trimnum(string buf[0:nr]);
 	if(sys->fprint(cfd, "connect %s!%s", host, port) < 0){
 		sys->fprint(sys->fildes(2), "rcpu: connect %s!%s: %r\n", host, port);
+		if(fallbacksh)
+			launchsh();
 		raise "fail:dial";
 	}
 	dfd := sys->open("/net/tcp/" + cno + "/data", Sys->ORDWR);
 	if(dfd == nil){
 		sys->fprint(sys->fildes(2), "rcpu: open data: %r\n");
+		if(fallbacksh)
+			launchsh();
 		raise "fail:dial";
 	}
 
 	sys->print("rcpu: exporting %s to %s!%s\n", dir, host, port);
 	if(sys->export(dfd, dir, Sys->EXPWAIT) < 0){
 		sys->fprint(sys->fildes(2), "rcpu: export %s: %r\n", dir);
+		if(fallbacksh)
+			launchsh();
 		raise "fail:export";
 	}
 	sys->print("rcpu: session ended\n");
+	if(fallbacksh)
+		launchsh();
+}
+
+launchsh()
+{
+	sh := load Command "/dis/tiny/sh.dis";
+	if(sh != nil)
+		spawn sh->init(nil, "sh" :: nil);
 }
 
 trimnum(s: string): string

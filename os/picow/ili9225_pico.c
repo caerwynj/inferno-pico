@@ -291,7 +291,7 @@ void
 ili9225_flush_cmap8(int x0, int y0, int x1, int y1,
                     const uint8_t *fb, int stride, const uint16_t *pal_be)
 {
-	uint16_t rowbuf[LCD_WID];
+	static uint16_t rowbuf[LCD_WID];
 
 	if(!g_lcd_inited || fb == NULL || pal_be == NULL)
 		return;

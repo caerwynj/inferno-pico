@@ -482,7 +482,7 @@ exportproc(void *a)
 		exq.tail = q;
 		unlock(&exq.l);
 #ifdef PICO_ON_DEVICE
-		if(exq.qwait.head == nil && exq.nslaves < 3){
+		if(exq.qwait.head == nil && exq.nslaves < 2){
 			exq.nslaves++;
 			kproc("exslave", exslave, nil, 0);
 		}
