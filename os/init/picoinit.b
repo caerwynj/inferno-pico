@@ -19,6 +19,9 @@ init()
 	dobind("#p", "/prog", sys->MREPL);	# prog
 	dobind("#c", "/dev", sys->MREPL); 	# console
 	dobind("#S", "/dev", sys->MAFTER);	# sd card
+	dobind("#R", "/dev", sys->MAFTER);	# spi psram (/dev/psram, /dev/psramctl)
+	dobind("#R/ram", "/ram", sys->MREPL|sys->MCREATE);	# 3 MB psram ramfs
+	dobind("#R/ram", "/tmp", sys->MREPL|sys->MCREATE);	# writable /tmp in psram
 	sys->bind("#d", "/fd", Sys->MREPL);
 	sys->bind("#e", "/env", sys->MREPL|sys->MCREATE);	# environment
 

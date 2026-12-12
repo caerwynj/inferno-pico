@@ -24,6 +24,10 @@
 
 #define PSRAM_VBASE	0x30000000UL
 #define PSRAM_SIZE	(8UL * 1024 * 1024)
+#define PSRAM_POOL_OFF	0x000000UL
+#define PSRAM_POOL_SIZE	(4UL * 1024 * 1024)
+#define PSRAM_RAW_OFF	0x700000UL
+#define PSRAM_RAW_SIZE	(1UL * 1024 * 1024)
 
 #define PSRAM_SPI_PORT	spi1
 #define PSRAM_PIN_SCK	10
@@ -254,7 +258,7 @@ psram_memmove(unsigned long dst, unsigned long src, unsigned long len)
 /*
  * Compact SRAM-resident extent allocator for the 8 MB PSRAM region.
  */
-#define PSRAM_MAX_EXTENTS	128
+#define PSRAM_MAX_EXTENTS	64
 
 typedef struct {
 	uint32_t	off;
@@ -268,8 +272,8 @@ static int g_next = 0;
 static void
 psram_alloc_init(void)
 {
-	g_ext[0].off = 0;
-	g_ext[0].size = PSRAM_SIZE;
+	g_ext[0].off = PSRAM_POOL_OFF;
+	g_ext[0].size = PSRAM_POOL_SIZE;
 	g_ext[0].used = 0;
 	g_next = 1;
 }
@@ -395,6 +399,58 @@ int
 psram_ok(void)
 {
 	return g_ok;
+}
+
+unsigned long
+psram_pool_used(void)
+{
+	unsigned long used = 0;
+	uint32_t s;
+	int i;
+
+	if(!g_ok)
+		return 0;
+	s = psram_lock();
+	for(i = 0; i < g_next; i++){
+		if(g_ext[i].used)
+			used += g_ext[i].size;
+	}
+	psram_unlock(s);
+	return used;
+}
+
+unsigned long
+psram_baud(void)
+{
+	return (unsigned long)g_baud;
+}
+
+void
+psram_get_id(unsigned char id[8])
+{
+	int i;
+
+	for(i = 0; i < 8; i++)
+		id[i] = psram_diag_id[i];
+}
+
+int
+psram_selftest_raw(void)
+{
+	uint32_t a = PSRAM_RAW_OFF + PSRAM_RAW_SIZE - 64;
+	uint8_t save[64], wbuf[64], rbuf[64];
+	int i;
+
+	if(!g_ok)
+		return -1;
+	psram_read(a, save, 64);
+	for(i = 0; i < 64; i++)
+		wbuf[i] = (uint8_t)((i * 53 + 0x3C) & 0xFF);
+	psram_write(a, wbuf, 64);
+	memset(rbuf, 0, 64);
+	psram_read(a, rbuf, 64);
+	psram_write(a, save, 64);
+	return memcmp(wbuf, rbuf, 64) == 0 ? 0 : -1;
 }
 
 static int

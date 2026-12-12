@@ -24,14 +24,7 @@ void clockinit(void);
 uvlong getcpuid(void);
 char* getconf(char*);
 char* sdspipartconf(void);
-int psram_init(void);
-int psram_ok(void);
-void psram_read(ulong, void*, ulong);
-void psram_write(ulong, const void*, ulong);
-void* psram_alloc(ulong);
-void psram_free(void*);
-ulong psram_msize(void*);
-ulong psram_maxfree(void);
+#include "psram.h"
 
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);

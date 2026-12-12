@@ -12,6 +12,7 @@ dev
 	ether	netif netaux
 	sd
 	gpio
+	psram
 
 ip
 #	il
@@ -85,8 +86,8 @@ port
 
 code
 #	int kernel_pool_pcnt = 10;
-	ulong main_pool_pcnt = 69;
-	ulong heap_pool_pcnt = 18;
+	ulong main_pool_pcnt = 72;
+	ulong heap_pool_pcnt = 22;
 	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 
@@ -111,16 +112,21 @@ root
 	/n/dos	/
 	/net	/
 	/prog	/
+	/ram	/
+	/tmp	/
 	/dis/lib
 	/osinit.dis
 	
 	/dis/tiny/sh.dis
 	/dis/tiny/broke.dis
 	/dis/tiny/rm.dis
+	/dis/rm.dis	/dis/tiny/rm.dis
 	/dis/ls.dis
 	/dis/ps.dis
 	/dis/ns.dis
 	/dis/cat.dis
+	/dis/cp.dis
+	/dis/mkdir.dis
 	/dis/pwd.dis
 	/dis/echo.dis
 	/dis/cd.dis
