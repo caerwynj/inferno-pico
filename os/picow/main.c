@@ -72,6 +72,7 @@ int main() {
 	poolinit();
 	poolsizeinit();
 	uartconsinit();
+	psram_init();
 	//screeninit();
 	//trapinit();
 	timersinit();
