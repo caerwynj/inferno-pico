@@ -392,9 +392,15 @@ Sys_char2byte(void *fp)
 }
 
 Module *
+#ifdef PICO_ON_DEVICE
+builtinmod(char *name, const void *vr, int rlen)
+{
+	const Runtab *r = vr;
+#else
 builtinmod(char *name, void *vr, int rlen)
 {
 	Runtab *r = vr;
+#endif
 	Type *t;
 	Module *m;
 	Link *l;
@@ -413,7 +419,7 @@ builtinmod(char *name, void *vr, int rlen)
 		return nil;
 	}
 	while(r->name) {
-		t = dtype(freeheap, r->size, r->map, r->np);
+		t = dtype(freeheap, r->size, (uchar*)r->map, r->np);
 		runtime(m, l, r->name, r->sig, r->fn, t);
 		r++;
 		l++;

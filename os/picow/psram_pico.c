@@ -258,7 +258,7 @@ psram_memmove(unsigned long dst, unsigned long src, unsigned long len)
 /*
  * Compact SRAM-resident extent allocator for the 8 MB PSRAM region.
  */
-#define PSRAM_MAX_EXTENTS	64
+#define PSRAM_MAX_EXTENTS	32
 
 typedef struct {
 	uint32_t	off;

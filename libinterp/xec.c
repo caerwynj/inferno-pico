@@ -1660,11 +1660,13 @@ extern OP(cvtlc);
 void
 opinit(void)
 {
+#ifndef PICO_ON_DEVICE
 	int i;
 
 	for(i = 0; i < 256; i++)
 		if(optab[i] == nil)
 			optab[i] = badop;
+#endif
 }
 
 void
@@ -1691,7 +1693,14 @@ xec(Prog *p)
 		dec[R.PC->add]();
 		op = R.PC->op;
 		R.PC++;
+#ifdef PICO_ON_DEVICE
+		if(optab[op] != nil)
+			optab[op]();
+		else
+			badop();
+#else
 		optab[op]();
+#endif
 	} while(--R.IC != 0);
 
 	p->R = R;

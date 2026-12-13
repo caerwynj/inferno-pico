@@ -1,4 +1,8 @@
+#ifdef PICO_ON_DEVICE
+const struct
+#else
 struct
+#endif
 {
 	char*	name;
 	int	op;

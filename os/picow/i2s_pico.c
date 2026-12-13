@@ -32,7 +32,7 @@
 #define I2S_MIN_RATE	8000u
 #define I2S_MAX_RATE	48000u
 
-#define I2S_BUF_FRAMES	256	/* 256 stereo frames = 1024 bytes per ping-pong buf */
+#define I2S_BUF_FRAMES	128	/* 128 stereo frames = 512 bytes per ping-pong buf */
 
 extern int printf(const char *, ...);
 

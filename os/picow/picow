@@ -93,7 +93,7 @@ port
 
 code
 #	int kernel_pool_pcnt = 10;
-	ulong main_pool_pcnt = 72;
+	ulong main_pool_pcnt = 80;
 	ulong heap_pool_pcnt = 22;
 	ulong image_pool_pcnt = 20;
 	int cflag = 0;

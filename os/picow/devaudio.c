@@ -19,8 +19,8 @@ enum {
 	Qaudio,
 	Qctl,
 
-	AUDBUFSZ = 65536,	/* 64 KB PSRAM jitter ring buffer */
-	AUDPREFILL = 4096,	/* ~93 ms prefill before starting playback */
+	AUDBUFSZ = 262144,	/* 256 KB PSRAM jitter ring buffer (~8.2s @ 16kHz mono) */
+	AUDPREFILL = 4096,	/* ~128 ms prefill @ 16kHz mono before starting playback */
 };
 
 static Dirtab audiodir[] = {

@@ -1550,7 +1550,11 @@ DFF(void)
 {
 }
 
+#ifdef PICO_ON_DEVICE
+void	(* const dec[])(void) =
+#else
 void	(*dec[])(void) =
+#endif
 {
 	D00,
 	D01,

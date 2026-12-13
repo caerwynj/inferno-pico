@@ -480,13 +480,15 @@ exportproc(void *a)
 			exq.tail->next = q;
 		q->next = nil;
 		exq.tail = q;
-		unlock(&exq.l);
 #ifdef PICO_ON_DEVICE
-		if(exq.qwait.head == nil && exq.nslaves < 3){
+		if(exq.nslaves == 0 || (exq.qwait.head == nil && exq.nslaves < 2)){
 			exq.nslaves++;
+			unlock(&exq.l);
 			kproc("exslave", exslave, nil, 0);
-		}
+		}else
+			unlock(&exq.l);
 #else
+		unlock(&exq.l);
 		if(exq.qwait.head == nil)
 			kproc("exslave", exslave, nil, 0);
 #endif
@@ -661,6 +663,11 @@ exslave(void* v)
 	Exq *q, *t, *fq, **last;
 	char *err;
 	int nstat;
+#ifdef PICO_ON_DEVICE
+	Pgrp *opgrp = up->env->pgrp;
+	Egrp *oegrp = up->env->egrp;
+	Fgrp *ofgrp = up->env->fgrp;
+#endif
 
 	for(;;){
 		qlock(&exq.qwait);
@@ -668,15 +675,29 @@ exslave(void* v)
 			qunlock(&exq.qwait);
 			continue;
 		}
+#ifdef PICO_ON_DEVICE
+		tsleep(&exq.rwait, exwork, nil, 3000);
+#else
 		sleep(&exq.rwait, exwork, nil);
+#endif
 		poperror();
 
 		lock(&exq.l);
 		q = exq.head;
 		if(q == nil) {
+#ifdef PICO_ON_DEVICE
+			exq.nslaves--;
+			unlock(&exq.l);
+			qunlock(&exq.qwait);
+			up->env->pgrp = opgrp;
+			up->env->egrp = oegrp;
+			up->env->fgrp = ofgrp;
+			pexit("idle", 0);
+#else
 			unlock(&exq.l);
 			qunlock(&exq.qwait);
 			continue;
+#endif
 		}
 		exq.head = q->next;
 

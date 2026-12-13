@@ -25,7 +25,7 @@ enum {
 	Qraw,
 	QramBase = 16,
 
-	MAXRAMENT = 48,		/* entry 0 = #R/ram root dir; 1..47 = files/dirs */
+	MAXRAMENT = 32,		/* entry 0 = #R/ram root dir; 1..31 = files/dirs */
 	RAMNAMELEN = 24,
 
 	RAMBLKSZ = 8192,
