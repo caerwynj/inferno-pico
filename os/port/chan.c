@@ -28,6 +28,9 @@ struct
 	int	fid;
 	Chan	*free;
 	Chan	*list;
+#ifdef PICO_ON_DEVICE
+	int	nfree;
+#endif
 }chanalloc;
 
 typedef struct Elemlist Elemlist;
@@ -179,16 +182,23 @@ newchan(void)
 
 	lock(&chanalloc.l);
 	c = chanalloc.free;
-	if(c != 0)
+	if(c != 0){
 		chanalloc.free = c->next;
+#ifdef PICO_ON_DEVICE
+		if(chanalloc.nfree > 0)
+			chanalloc.nfree--;
+#endif
+	}
 	unlock(&chanalloc.l);
 
 	if(c == nil) {
 		c = smalloc(sizeof(Chan));
 		lock(&chanalloc.l);
 		c->fid = ++chanalloc.fid;
+#ifndef PICO_ON_DEVICE
 		c->link = chanalloc.list;
 		chanalloc.list = c;
+#endif
 		unlock(&chanalloc.l);
 	}
 
@@ -305,6 +315,14 @@ chanfree(Chan *c)
 	cnameclose(c->name);
 
 	lock(&chanalloc.l);
+#ifdef PICO_ON_DEVICE
+	if(chanalloc.nfree >= 8){
+		unlock(&chanalloc.l);
+		free(c);
+		return;
+	}
+	chanalloc.nfree++;
+#endif
 	c->next = chanalloc.free;
 	chanalloc.free = c;
 	unlock(&chanalloc.l);
