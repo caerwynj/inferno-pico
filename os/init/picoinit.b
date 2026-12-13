@@ -18,6 +18,7 @@ init()
 	sys->bind("/", "/", Sys->MREPL);
 	dobind("#p", "/prog", sys->MREPL);	# prog
 	dobind("#c", "/dev", sys->MREPL); 	# console
+	dobind("#i", "/dev", sys->MAFTER);	# draw (/dev/draw)
 	dobind("#S", "/dev", sys->MAFTER);	# sd card
 	dobind("#R", "/dev", sys->MAFTER);	# spi psram (/dev/psram, /dev/psramctl)
 	dobind("#A", "/dev", sys->MAFTER);	# i2s audio (/dev/audio, /dev/audioctl)

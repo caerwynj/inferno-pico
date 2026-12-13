@@ -1,0 +1,483 @@
+/*
+ * Inferno screen and GREY1 framebuffer driver for SSD1306 128x64 I2C OLED
+ * on Raspberry Pi Pico W (breadboard).
+ *
+ * Exposes a native 128x64 GREY1 (1-bit monochrome, 1,024-byte SRAM framebuffer)
+ * to Inferno's #i (/dev/draw) device, and mirrors kernel/console text via a
+ * 480-byte Flash-resident 5x7 font (21x7 text area + header bar) whenever no
+ * /dev/draw client is active.
+ */
+
+#include "u.h"
+#include "../port/lib.h"
+#include "mem.h"
+#include "dat.h"
+#include "fns.h"
+
+#define Image	IMAGE
+#include <draw.h>
+#include <memdraw.h>
+#include <cursor.h>
+
+#include "screen.h"
+
+enum {
+	Wid	= 128,
+	Ht	= 64,
+	Depth	= 1,
+	Bwidth	= Wid / 8,	/* 16 bytes per scanline */
+	FontW	= 6,		/* 5px glyph + 1px spacing */
+	FontH	= 8,		/* 7px glyph + 1px spacing */
+	HdrH	= 8,		/* 1-row inverted title bar */
+	Cols	= Wid / FontW,	/* 21 columns */
+	Rows	= (Ht - HdrH) / FontH,	/* 7 console rows */
+	Tabstop	= 4,
+};
+
+/* Classic 5x7 column-major ASCII font (0x20..0x7F), 480 bytes in Flash */
+static const uchar font5x7[96][5] = {
+	{0x00,0x00,0x00,0x00,0x00}, /* ' ' */
+	{0x00,0x00,0x5F,0x00,0x00}, /* '!' */
+	{0x00,0x07,0x00,0x07,0x00}, /* '"' */
+	{0x14,0x7F,0x14,0x7F,0x14}, /* '#' */
+	{0x24,0x2A,0x7F,0x2A,0x12}, /* '$' */
+	{0x23,0x13,0x08,0x64,0x62}, /* '%' */
+	{0x36,0x49,0x55,0x22,0x50}, /* '&' */
+	{0x00,0x05,0x03,0x00,0x00}, /* ''' */
+	{0x00,0x1C,0x22,0x41,0x00}, /* '(' */
+	{0x00,0x41,0x22,0x1C,0x00}, /* ')' */
+	{0x14,0x08,0x3E,0x08,0x14}, /* '*' */
+	{0x08,0x08,0x3E,0x08,0x08}, /* '+' */
+	{0x00,0x50,0x30,0x00,0x00}, /* ',' */
+	{0x08,0x08,0x08,0x08,0x08}, /* '-' */
+	{0x00,0x60,0x60,0x00,0x00}, /* '.' */
+	{0x20,0x10,0x08,0x04,0x02}, /* '/' */
+	{0x3E,0x51,0x49,0x45,0x3E}, /* '0' */
+	{0x00,0x42,0x7F,0x40,0x00}, /* '1' */
+	{0x42,0x61,0x51,0x49,0x46}, /* '2' */
+	{0x21,0x41,0x45,0x4B,0x31}, /* '3' */
+	{0x18,0x14,0x12,0x7F,0x10}, /* '4' */
+	{0x27,0x45,0x45,0x45,0x39}, /* '5' */
+	{0x3C,0x4A,0x49,0x49,0x30}, /* '6' */
+	{0x01,0x71,0x09,0x05,0x03}, /* '7' */
+	{0x36,0x49,0x49,0x49,0x36}, /* '8' */
+	{0x06,0x49,0x49,0x29,0x1E}, /* '9' */
+	{0x00,0x36,0x36,0x00,0x00}, /* ':' */
+	{0x00,0x56,0x36,0x00,0x00}, /* ';' */
+	{0x08,0x14,0x22,0x41,0x00}, /* '<' */
+	{0x14,0x14,0x14,0x14,0x14}, /* '=' */
+	{0x00,0x41,0x22,0x14,0x08}, /* '>' */
+	{0x02,0x01,0x51,0x09,0x06}, /* '?' */
+	{0x32,0x49,0x79,0x41,0x3E}, /* '@' */
+	{0x7E,0x11,0x11,0x11,0x7E}, /* 'A' */
+	{0x7F,0x49,0x49,0x49,0x36}, /* 'B' */
+	{0x3E,0x41,0x41,0x41,0x22}, /* 'C' */
+	{0x7F,0x41,0x41,0x22,0x1C}, /* 'D' */
+	{0x7F,0x49,0x49,0x49,0x41}, /* 'E' */
+	{0x7F,0x09,0x09,0x09,0x01}, /* 'F' */
+	{0x3E,0x41,0x49,0x49,0x7A}, /* 'G' */
+	{0x7F,0x08,0x08,0x08,0x7F}, /* 'H' */
+	{0x00,0x41,0x7F,0x41,0x00}, /* 'I' */
+	{0x20,0x40,0x41,0x3F,0x01}, /* 'J' */
+	{0x7F,0x08,0x14,0x22,0x41}, /* 'K' */
+	{0x7F,0x40,0x40,0x40,0x40}, /* 'L' */
+	{0x7F,0x02,0x0C,0x02,0x7F}, /* 'M' */
+	{0x7F,0x04,0x08,0x10,0x7F}, /* 'N' */
+	{0x3E,0x41,0x41,0x41,0x3E}, /* 'O' */
+	{0x7F,0x09,0x09,0x09,0x06}, /* 'P' */
+	{0x3E,0x41,0x51,0x21,0x5E}, /* 'Q' */
+	{0x7F,0x09,0x19,0x29,0x46}, /* 'R' */
+	{0x46,0x49,0x49,0x49,0x31}, /* 'S' */
+	{0x01,0x01,0x7F,0x01,0x01}, /* 'T' */
+	{0x3F,0x40,0x40,0x40,0x3F}, /* 'U' */
+	{0x1F,0x20,0x40,0x20,0x1F}, /* 'V' */
+	{0x3F,0x40,0x38,0x40,0x3F}, /* 'W' */
+	{0x63,0x14,0x08,0x14,0x63}, /* 'X' */
+	{0x07,0x08,0x70,0x08,0x07}, /* 'Y' */
+	{0x61,0x51,0x49,0x45,0x43}, /* 'Z' */
+	{0x00,0x7F,0x41,0x41,0x00}, /* '[' */
+	{0x02,0x04,0x08,0x10,0x20}, /* '\' */
+	{0x00,0x41,0x41,0x7F,0x00}, /* ']' */
+	{0x04,0x02,0x01,0x02,0x04}, /* '^' */
+	{0x40,0x40,0x40,0x40,0x40}, /* '_' */
+	{0x00,0x01,0x02,0x04,0x00}, /* '`' */
+	{0x20,0x54,0x54,0x54,0x78}, /* 'a' */
+	{0x7F,0x48,0x44,0x44,0x38}, /* 'b' */
+	{0x38,0x44,0x44,0x44,0x20}, /* 'c' */
+	{0x38,0x44,0x44,0x48,0x7F}, /* 'd' */
+	{0x38,0x54,0x54,0x54,0x18}, /* 'e' */
+	{0x08,0x7E,0x09,0x01,0x02}, /* 'f' */
+	{0x0C,0x52,0x52,0x52,0x3E}, /* 'g' */
+	{0x7F,0x08,0x04,0x04,0x78}, /* 'h' */
+	{0x00,0x44,0x7D,0x40,0x00}, /* 'i' */
+	{0x20,0x40,0x44,0x3D,0x00}, /* 'j' */
+	{0x7F,0x10,0x28,0x44,0x00}, /* 'k' */
+	{0x00,0x41,0x7F,0x40,0x00}, /* 'l' */
+	{0x7C,0x04,0x18,0x04,0x78}, /* 'm' */
+	{0x7C,0x08,0x04,0x04,0x78}, /* 'n' */
+	{0x38,0x44,0x44,0x44,0x38}, /* 'o' */
+	{0x7C,0x14,0x14,0x14,0x08}, /* 'p' */
+	{0x08,0x14,0x14,0x18,0x7C}, /* 'q' */
+	{0x7C,0x08,0x04,0x04,0x08}, /* 'r' */
+	{0x48,0x54,0x54,0x54,0x20}, /* 's' */
+	{0x04,0x3F,0x44,0x40,0x20}, /* 't' */
+	{0x3C,0x40,0x40,0x20,0x7C}, /* 'u' */
+	{0x1C,0x20,0x40,0x20,0x1C}, /* 'v' */
+	{0x3C,0x40,0x30,0x40,0x3C}, /* 'w' */
+	{0x44,0x28,0x10,0x28,0x44}, /* 'x' */
+	{0x0C,0x50,0x50,0x50,0x3C}, /* 'y' */
+	{0x44,0x64,0x54,0x4C,0x44}, /* 'z' */
+	{0x00,0x08,0x36,0x41,0x00}, /* '{' */
+	{0x00,0x00,0x7F,0x00,0x00}, /* '|' */
+	{0x00,0x41,0x36,0x08,0x00}, /* '}' */
+	{0x10,0x08,0x08,0x10,0x08}, /* '~' */
+	{0x7F,0x7F,0x7F,0x7F,0x7F}, /* DEL */
+};
+
+Cursor arrow = {
+	{ -1, -1 },
+	{ 0xFF, 0xFF, 0x80, 0x01, 0x80, 0x02, 0x80, 0x0C,
+	  0x80, 0x10, 0x80, 0x10, 0x80, 0x08, 0x80, 0x04,
+	  0x80, 0x02, 0x80, 0x01, 0x80, 0x02, 0x8C, 0x04,
+	  0x92, 0x08, 0x91, 0x10, 0xA0, 0xA0, 0xC0, 0x40,
+	},
+	{ 0x00, 0x00, 0x7F, 0xFE, 0x7F, 0xFC, 0x7F, 0xF0,
+	  0x7F, 0xE0, 0x7F, 0xE0, 0x7F, 0xF0, 0x7F, 0xF8,
+	  0x7F, 0xFC, 0x7F, 0xFE, 0x7F, 0xFC, 0x73, 0xF8,
+	  0x61, 0xF0, 0x60, 0xE0, 0x40, 0x40, 0x00, 0x00,
+	},
+};
+
+Memimage *gscreen;
+Cursorinfo cursor;
+
+/* 1,024-byte GREY1 framebuffer in SRAM (4 ulongs / 16 bytes per row) */
+static uchar gscreen_fb[Bwidth * Ht] __attribute__((aligned(4)));
+
+static Memdata xgdata = {
+	nil,
+	gscreen_fb,
+	1,
+	nil,
+	0,
+};
+
+static Memimage xgscreen = {
+	{ 0, 0, Wid, Ht },	/* r */
+	{ 0, 0, Wid, Ht },	/* clipr */
+	Depth,			/* depth = 1 */
+	1,			/* nchan = 1 */
+	GREY1,			/* chan = k1 */
+	nil,			/* cmap */
+	&xgdata,		/* data */
+	0,			/* zero */
+	Wid / 32,		/* width in ulongs = 4 */
+	nil,			/* layer */
+	0,			/* flags */
+};
+
+static QLock flushlock;
+static Lock i2cbusylk;
+static int i2cbusy;
+static int con_row;
+static int con_col;
+
+static int
+i2c_try_acquire(void)
+{
+	int ok = 0;
+
+	ilock(&i2cbusylk);
+	if(!i2cbusy){
+		i2cbusy = 1;
+		ok = 1;
+	}
+	iunlock(&i2cbusylk);
+	return ok;
+}
+
+static void
+i2c_release(void)
+{
+	ilock(&i2cbusylk);
+	i2cbusy = 0;
+	iunlock(&i2cbusylk);
+}
+
+static void
+fb_setpix(int x, int y, int on)
+{
+	uchar mask;
+
+	if(x < 0 || x >= Wid || y < 0 || y >= Ht)
+		return;
+	mask = (uchar)(0x80 >> (x & 7));
+	if(on)
+		gscreen_fb[y * Bwidth + (x >> 3)] |= mask;
+	else
+		gscreen_fb[y * Bwidth + (x >> 3)] &= ~mask;
+}
+
+static void
+fb_fillrect(int x0, int y0, int x1, int y1, int on)
+{
+	int x, y;
+
+	if(x0 < 0) x0 = 0;
+	if(y0 < 0) y0 = 0;
+	if(x1 > Wid) x1 = Wid;
+	if(y1 > Ht) y1 = Ht;
+	if(x0 >= x1 || y0 >= y1)
+		return;
+	if(x0 == 0 && x1 == Wid){
+		memset(gscreen_fb + y0 * Bwidth, on ? 0xFF : 0x00, (y1 - y0) * Bwidth);
+		return;
+	}
+	for(y = y0; y < y1; y++)
+		for(x = x0; x < x1; x++)
+			fb_setpix(x, y, on);
+}
+
+static void
+fb_drawchar(int x, int y, uchar ch, int fg, int bg)
+{
+	const uchar *glyph;
+	int col, row;
+
+	if(ch < 0x20 || ch > 0x7F)
+		ch = ' ';
+	glyph = font5x7[ch - 0x20];
+	for(col = 0; col < 5; col++){
+		uchar bits = glyph[col];
+		for(row = 0; row < 7; row++)
+			fb_setpix(x + col, y + row, (bits & (1u << row)) ? fg : bg);
+		fb_setpix(x + col, y + 7, bg);
+	}
+	for(row = 0; row < 8; row++)
+		fb_setpix(x + 5, y + row, bg);
+}
+
+static void
+dirtyadd(Rectangle *dirty, Rectangle r)
+{
+	if(Dx(r) <= 0 || Dy(r) <= 0)
+		return;
+	if(Dx(*dirty) <= 0 || Dy(*dirty) <= 0){
+		*dirty = r;
+		return;
+	}
+	if(r.min.x < dirty->min.x) dirty->min.x = r.min.x;
+	if(r.min.y < dirty->min.y) dirty->min.y = r.min.y;
+	if(r.max.x > dirty->max.x) dirty->max.x = r.max.x;
+	if(r.max.y > dirty->max.y) dirty->max.y = r.max.y;
+}
+
+static void
+conscroll(Rectangle *dirty)
+{
+	int top = HdrH;
+	int bot = HdrH + Rows * FontH;
+
+	memmove(gscreen_fb + top * Bwidth,
+		gscreen_fb + (top + FontH) * Bwidth,
+		(bot - top - FontH) * Bwidth);
+	fb_fillrect(0, bot - FontH, Wid, bot, 0);
+	con_row = Rows - 1;
+	dirtyadd(dirty, Rect(0, top, Wid, bot));
+}
+
+static void
+conputc(uchar c, Rectangle *dirty)
+{
+	int x, y, n;
+
+	switch(c){
+	case '\n':
+		con_col = 0;
+		con_row++;
+		if(con_row >= Rows)
+			conscroll(dirty);
+		break;
+	case '\r':
+		con_col = 0;
+		break;
+	case '\t':
+		n = Tabstop - (con_col % Tabstop);
+		while(n-- > 0)
+			conputc(' ', dirty);
+		break;
+	case '\b':
+		if(con_col > 0){
+			con_col--;
+			x = con_col * FontW;
+			y = HdrH + con_row * FontH;
+			fb_fillrect(x, y, x + FontW, y + FontH, 0);
+			dirtyadd(dirty, Rect(x, y, x + FontW, y + FontH));
+		}
+		break;
+	default:
+		if(c < 0x20 || c >= 0x7F)
+			break;
+		if(con_col >= Cols){
+			con_col = 0;
+			con_row++;
+			if(con_row >= Rows)
+				conscroll(dirty);
+		}
+		x = con_col * FontW;
+		y = HdrH + con_row * FontH;
+		fb_drawchar(x, y, c, 1, 0);
+		dirtyadd(dirty, Rect(x, y, x + FontW, y + FontH));
+		con_col++;
+		break;
+	}
+}
+
+static void
+oled_screenputs(char *s, int n)
+{
+	Rectangle dirty;
+	int i;
+
+	if(gscreen == nil || n <= 0)
+		return;
+	if(drawactiveclients() > 0)
+		return;
+	if(!i2c_try_acquire())
+		return;
+
+	dirty = Rect(0, 0, 0, 0);
+	for(i = 0; i < n; i++)
+		conputc((uchar)s[i], &dirty);
+	if(Dx(dirty) > 0 && Dy(dirty) > 0 && rectclip(&dirty, gscreen->r))
+		ssd1306_flush_grey1(dirty.min.x, dirty.min.y, dirty.max.x, dirty.max.y,
+			gscreen_fb, Bwidth);
+
+	i2c_release();
+}
+
+void
+screeninit(void)
+{
+	const char *title = "Inferno Pico W OLED";
+	int i;
+
+	if(gscreen != nil)
+		return;
+
+	memimageinit();
+
+	if(ssd1306_init() < 0){
+		print("screen: ssd1306 init failed\n");
+		return;
+	}
+
+	xgscreen.cmap = memdefcmap;
+	gscreen = &xgscreen;
+
+	fb_fillrect(0, 0, Wid, Ht, 0);
+	fb_fillrect(0, 0, Wid, HdrH, 1);
+	for(i = 0; title[i] != '\0' && (2 + i * FontW + FontW) <= Wid; i++)
+		fb_drawchar(2 + i * FontW, 0, (uchar)title[i], 0, 1);
+
+	con_row = 0;
+	con_col = 0;
+	cursor.Cursor = arrow;
+
+	flushmemscreen(gscreen->r);
+	screenputs = oled_screenputs;
+}
+
+void
+flushmemscreen(Rectangle r)
+{
+	if(gscreen == nil)
+		return;
+	if(!rectclip(&r, gscreen->r))
+		return;
+	if(Dx(r) <= 0 || Dy(r) <= 0)
+		return;
+
+	if(up != nil)
+		qlock(&flushlock);
+	while(!i2c_try_acquire())
+		;
+	ssd1306_flush_grey1(r.min.x, r.min.y, r.max.x, r.max.y,
+		gscreen_fb, Bwidth);
+	i2c_release();
+	if(up != nil)
+		qunlock(&flushlock);
+}
+
+uchar*
+attachscreen(Rectangle *r, ulong *chan, int *d, int *width, int *softscreen)
+{
+	if(gscreen == nil)
+		screeninit();
+	if(gscreen == nil)
+		return nil;
+
+	*r = gscreen->r;
+	*d = gscreen->depth;
+	*chan = gscreen->chan;
+	*width = gscreen->width;
+	*softscreen = 1;
+
+	return gscreen->data->bdata;
+}
+
+void
+getcolor(ulong p, ulong *pr, ulong *pg, ulong *pb)
+{
+	ulong v = (p & 1) ? 0xFFFFFFFFUL : 0UL;
+	*pr = v;
+	*pg = v;
+	*pb = v;
+}
+
+int
+setcolor(ulong p, ulong r, ulong g, ulong b)
+{
+	USED(p); USED(r); USED(g); USED(b);
+	return 0;
+}
+
+void
+blankscreen(int blank)
+{
+	if(up != nil)
+		qlock(&flushlock);
+	while(!i2c_try_acquire())
+		;
+	ssd1306_blank(blank);
+	i2c_release();
+	if(up != nil)
+		qunlock(&flushlock);
+}
+
+int
+cursoron(int dolock)
+{
+	USED(dolock);
+	return 0;
+}
+
+void
+cursoroff(int dolock)
+{
+	USED(dolock);
+}
+
+void
+setcursor(Cursor *curs)
+{
+	if(curs == nil)
+		curs = &arrow;
+	cursor.Cursor = *curs;
+}
+
+void
+cursormove(int x, int y)
+{
+	USED(x); USED(y);
+}

@@ -8,6 +8,7 @@ dev
 	srv
 	dup
 	uart
+	draw	screen
 	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux dhcp
 	ether	netif netaux
 	sd
@@ -39,9 +40,13 @@ misc
 	cyw43_pico
 	sdspi	sdspi_pico
 	psram_pico
+	ssd1306_pico
 
 lib
 	interp
+	draw
+	memlayer
+	memdraw
 #	keyring
 #	sec
 	math
@@ -51,6 +56,7 @@ lib
 mod
 	math
 	sys
+#	draw
 #	keyring
 #	crypt
 #	ipints
@@ -89,7 +95,7 @@ code
 #	int kernel_pool_pcnt = 10;
 	ulong main_pool_pcnt = 72;
 	ulong heap_pool_pcnt = 22;
-	ulong image_pool_pcnt = 0;
+	ulong image_pool_pcnt = 20;
 	int cflag = 0;
 
 	int consoleprint = 1;

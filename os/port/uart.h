@@ -27,7 +27,11 @@ struct PhysUart
 };
 
 enum {
+#ifdef PICO_ON_DEVICE
+	Stagesize=	64
+#else
 	Stagesize=	1024
+#endif
 };
 
 /*

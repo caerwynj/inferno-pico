@@ -60,7 +60,11 @@ freepipe(Pipe *p)
 static void
 pipeinit(void)
 {
+#ifdef PICO_ON_DEVICE
+	pipealloc.pipeqsize = 4*1024;
+#else
 	pipealloc.pipeqsize = 32*1024;
+#endif
 }
 
 /*

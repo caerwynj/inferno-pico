@@ -4,7 +4,11 @@
  * The code makes two assumptions: strlen(ld) is 1 or 2; latintab[i].ld can be a
  * prefix of latintab[j].ld only when j<i.
  */
+#ifdef PICO_ON_DEVICE
+static const struct cvlist
+#else
 struct cvlist
+#endif
 {
 	char	*ld;		/* must be seen before using this conversion */
 	char	*si;		/* options for last input characters */
@@ -46,7 +50,11 @@ unicode(Rune *k)
 long
 latin1(Rune *k, int n)
 {
+#ifdef PICO_ON_DEVICE
+	const struct cvlist *l;
+#else
 	struct cvlist *l;
+#endif
 	int c;
 	char* p;
 

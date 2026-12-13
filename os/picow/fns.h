@@ -34,6 +34,7 @@ void	i2s_write_pcm(const short*, int, int, int);
 void	i2s_flush_silence(void);
 void	i2s_tone(int, int, int);
 void	i2s_melody(int);
+void	screeninit(void);
 
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);

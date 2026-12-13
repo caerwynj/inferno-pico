@@ -74,11 +74,10 @@ int main() {
 	uartconsinit();
 	psram_init();
 	i2s_init(22050);
-	//screeninit();
-	//trapinit();
 	timersinit();
 	clockinit();
 	printinit();
+	screeninit();
 	//swcursorinit();
 
 	
@@ -139,7 +138,7 @@ poolsizeinit(void)
 	nb = conf.npage*BY2PG;
 	poolsize(mainmem, (nb*main_pool_pcnt)/100, 0);
 	poolsize(heapmem, (nb*heap_pool_pcnt)/100, 0);
-	poolsize(imagmem, (nb*image_pool_pcnt)/100, 1);
+	poolsize(imagmem, (nb*image_pool_pcnt)/100, 0);
 }
 
 
