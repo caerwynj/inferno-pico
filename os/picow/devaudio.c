@@ -19,7 +19,7 @@ enum {
 	Qaudio,
 	Qctl,
 
-	AUDBUFSZ = 262144,	/* 256 KB PSRAM jitter ring buffer (~8.2s @ 16kHz mono) */
+	AUDBUFSZ = 1048576,	/* 1 MB PSRAM jitter ring buffer (~32.7s @ 16kHz mono) */
 	AUDPREFILL = 4096,	/* ~128 ms prefill @ 16kHz mono before starting playback */
 };
 
