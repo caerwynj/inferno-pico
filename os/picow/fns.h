@@ -26,6 +26,15 @@ char* getconf(char*);
 char* sdspipartconf(void);
 #include "psram.h"
 
+int	i2s_init(ulong);
+int	i2s_ok(void);
+ulong	i2s_rate(void);
+int	i2s_set_rate(ulong);
+void	i2s_write_pcm(const short*, int, int, int);
+void	i2s_flush_silence(void);
+void	i2s_tone(int, int, int);
+void	i2s_melody(int);
+
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);
 

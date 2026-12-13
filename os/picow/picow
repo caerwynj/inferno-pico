@@ -13,6 +13,7 @@ dev
 	sd
 	gpio
 	psram
+	audio	i2s_pico
 
 ip
 #	il
@@ -137,6 +138,7 @@ root
 	/dis/netstat.dis
 	/dis/export.dis
 	/dis/listen.dis	/dis/tiny/listen.dis
+	/dis/rcpu.dis	/dis/tiny/rcpu.dis
 	/dis/fat.dis	/dis/tiny/fat.dis
 	/dis/styxlisten.dis
 	/dis/ip/ping.dis

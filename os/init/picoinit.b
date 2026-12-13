@@ -20,6 +20,7 @@ init()
 	dobind("#c", "/dev", sys->MREPL); 	# console
 	dobind("#S", "/dev", sys->MAFTER);	# sd card
 	dobind("#R", "/dev", sys->MAFTER);	# spi psram (/dev/psram, /dev/psramctl)
+	dobind("#A", "/dev", sys->MAFTER);	# i2s audio (/dev/audio, /dev/audioctl)
 	dobind("#R/ram", "/ram", sys->MREPL|sys->MCREATE);	# 3 MB psram ramfs
 	dobind("#R/ram", "/tmp", sys->MREPL|sys->MCREATE);	# writable /tmp in psram
 	sys->bind("#d", "/fd", Sys->MREPL);

@@ -44,6 +44,9 @@ i$CONF.uf2: i$CONF
 	strip i$CONF.elf
 	elf2uf2 i$CONF.elf i$CONF.uf2
 
+devaudio.$O:	devaudio.c
+	$CC $CFLAGS devaudio.c
+
 <../port/portmkfile
 
 
