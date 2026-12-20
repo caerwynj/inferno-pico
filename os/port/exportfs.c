@@ -135,12 +135,14 @@ static char	Ecount[] = "read/write -- count too big";
 int	exdebug = 0;
 
 #ifdef PICO_ON_DEVICE
+#define PICO_MAXRPC (2048 + IOHDRSZ)
+
 static struct {
 	Lock	l;
 	Rendez	r;
 	int	busy;
 	Exq	q;
-	uchar	data[MAXRPCDEF];
+	uchar	data[PICO_MAXRPC];
 } exbig;
 
 static int
@@ -327,7 +329,11 @@ exportproc(void *a)
 		q = nil;
 		msize = fs->msize;
 		if(msize == 0)
+#ifdef PICO_ON_DEVICE
+			msize = PICO_MAXRPC;
+#else
 			msize = MAXRPCDEF;
+#endif
 #ifdef PICO_ON_DEVICE
 		{
 			uchar hdr[BIT32SZ], tmp[256];
@@ -370,20 +376,14 @@ exportproc(void *a)
 					if(need > msize)
 						need = msize;
 				}
-				for(n=0;; n++){
-					q = mallocz(sizeof(*q)+need, 0);
-					if(q != nil || n > 6000)
-						break;
-					tsleep(&up->sleep, return0, nil, 100);
+				q = mallocz(sizeof(*q)+need, 0);
+				if(q != nil){
+					memset(q, 0, sizeof(*q));
+					q->buf = (uchar*)q + sizeof(*q);
+					q->bsize = need;
+				}else{
+					q = exallocbig();
 				}
-				if(q == nil){
-					kwerrstr("out of memory: read request");
-					n = -1;
-					break;
-				}
-				memset(q, 0, sizeof(*q));
-				q->buf = (uchar*)q + sizeof(*q);
-				q->bsize = need;
 				memmove(q->buf, tmp, len);
 				n = len;
 			}else{
@@ -481,7 +481,7 @@ exportproc(void *a)
 		q->next = nil;
 		exq.tail = q;
 #ifdef PICO_ON_DEVICE
-		if(exq.nslaves == 0 || (exq.qwait.head == nil && exq.nslaves < 2)){
+		if(exq.nslaves == 0){
 			exq.nslaves++;
 			unlock(&exq.l);
 			kproc("exslave", exslave, nil, 0);
@@ -961,8 +961,13 @@ Exversion(Export *fs, Fcall *t, Fcall *r)
 	int iounit;
 
 	r->msize = t->msize;
+#ifdef PICO_ON_DEVICE
+	if(r->msize > PICO_MAXRPC)
+		r->msize = PICO_MAXRPC;
+#else
 	if(r->msize > MAXRPCMAX)
 		r->msize = MAXRPCMAX;
+#endif
 	iounit = fs->io->iounit;
 	if(iounit != 0 && iounit > 64 && iounit < r->msize)
 		r->msize = iounit;

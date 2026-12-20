@@ -1164,6 +1164,7 @@ long
 qbwrite(Queue *q, Block *b)
 {
 	int n, dowakeup;
+	Block * volatile vb = b;
 
 	n = BLEN(b);
 
@@ -1175,8 +1176,8 @@ qbwrite(Queue *q, Block *b)
 	dowakeup = 0;
 	qlock(&q->wlock);
 	if(waserror()){
-		if(b != nil)
-			freeb(b);
+		if(vb != nil)
+			freeb(vb);
 		qunlock(&q->wlock);
 		nexterror();
 	}
@@ -1193,6 +1194,7 @@ qbwrite(Queue *q, Block *b)
 	if(q->len >= q->limit){
 		if(q->noblock){
 			iunlock(&q->l);
+			vb = nil;
 			freeb(b);
 			noblockcnt += n;
 			qunlock(&q->wlock);
@@ -1211,7 +1213,7 @@ qbwrite(Queue *q, Block *b)
 	q->len += BALLOC(b);
 	q->dlen += n;
 	QDEBUG checkb(b, "qbwrite");
-	b = nil;
+	vb = nil;
 
 	/* make sure other end gets awakened */
 	if(q->state & Qstarve){

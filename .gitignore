@@ -101,6 +101,10 @@ y.debug
 *.uf2
 ipico
 ipicow
+/os/picow/ipicow*
+/os/picow/picow.c
+/os/picow/picow.root.[ch]
+/picow.cfg
 
 /os/init/*.dis
 /os/init/*.sbl

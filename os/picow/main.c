@@ -74,10 +74,10 @@ int main() {
 	uartconsinit();
 	psram_init();
 	i2s_init(22050);
+	i2s_mic_init(16000);
 	timersinit();
 	clockinit();
 	printinit();
-	screeninit();
 	//swcursorinit();
 
 	
@@ -119,7 +119,7 @@ confinit(void)
 	conf.npage = conf.npage0 + conf.npage1;
 	conf.ialloc = (((conf.npage*(main_pool_pcnt))/100)/2)*BY2PG;
 
-	conf.nproc = 14 + ((conf.npage*BY2PG)/MB)*5;
+	conf.nproc = 16 + ((conf.npage*BY2PG)/MB)*5;
 	conf.nmach = 1;
 
 	active.machs = 1;
@@ -145,8 +145,7 @@ poolsizeinit(void)
 char*
 getconf(char *name)
 {
-	if(name != nil && strcmp(name, "sdM0part") == 0)
-		return sdspipartconf();
+	USED(name);
 	return nil;
 }
 

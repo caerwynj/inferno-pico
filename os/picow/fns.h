@@ -23,7 +23,6 @@ uint clock_sys_freq(void);
 void clockinit(void);
 uvlong getcpuid(void);
 char* getconf(char*);
-char* sdspipartconf(void);
 #include "psram.h"
 
 int	i2s_init(ulong);
@@ -34,7 +33,17 @@ void	i2s_write_pcm(const short*, int, int, int);
 void	i2s_flush_silence(void);
 void	i2s_tone(int, int, int);
 void	i2s_melody(int);
-void	screeninit(void);
+
+int	i2s_mic_init(ulong);
+int	i2s_mic_ok(void);
+ulong	i2s_mic_rate(void);
+int	i2s_mic_set_rate(ulong);
+void	i2s_mic_start(void);
+void	i2s_mic_stop(void);
+void	i2s_mic_dma_rearm(int);
+int	i2s_mic_dma_busy(int);
+int	i2s_mic_peak(void);
+int	i2s_mic_extract(int, int, int, int, short*, int);
 
 void __wrap_panic(const char *, ...);
 void __real_panic(const char *, ...);

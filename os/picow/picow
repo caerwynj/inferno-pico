@@ -8,10 +8,8 @@ dev
 	srv
 	dup
 	uart
-	draw	screen
 	ip	ip ipv6 ipaux iproute arp netlog ptclbsum iprouter plan9 nullmedium pktmedium netaux dhcp
 	ether	netif netaux
-	sd
 	gpio
 	psram
 	audio	i2s_pico
@@ -38,15 +36,10 @@ misc
 	uartpico
 	cyw43_bus_pio_spi
 	cyw43_pico
-	sdspi	sdspi_pico
 	psram_pico
-	ssd1306_pico
 
 lib
 	interp
-	draw
-	memlayer
-	memdraw
 #	keyring
 #	sec
 	math
@@ -93,9 +86,9 @@ port
 
 code
 #	int kernel_pool_pcnt = 10;
-	ulong main_pool_pcnt = 80;
-	ulong heap_pool_pcnt = 22;
-	ulong image_pool_pcnt = 20;
+	ulong main_pool_pcnt = 84;
+	ulong heap_pool_pcnt = 8;
+	ulong image_pool_pcnt = 0;
 	int cflag = 0;
 
 	int consoleprint = 1;
@@ -115,14 +108,16 @@ root
 	/dis/tiny
 	/env	/
 	/fd	/
+	/mnt	/
+	/mnt/registry	/
 	/n	/
-	/n/dos	/
 	/net	/
 	/prog	/
 	/ram	/
 	/tmp	/
 	/dis/lib
 	/osinit.dis
+	/picow.cfg
 	
 	/dis/tiny/sh.dis
 	/dis/tiny/broke.dis
@@ -145,7 +140,7 @@ root
 	/dis/export.dis
 	/dis/listen.dis	/dis/tiny/listen.dis
 	/dis/rcpu.dis	/dis/tiny/rcpu.dis
-	/dis/fat.dis	/dis/tiny/fat.dis
+	/dis/regaudio.dis	/dis/tiny/regaudio.dis
 	/dis/styxlisten.dis
 	/dis/ip/ping.dis
 	/dis/ip/dhcp.dis

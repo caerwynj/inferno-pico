@@ -1,0 +1,18 @@
+# Pico W boot configuration (embedded into Flash root as /picow.cfg)
+# Copy picow.cfg.example to picow.cfg and edit before running `mk` in os/picow.
+# /picow.cfg, os/picow/picow.root.[ch], and ipicow* images are ignored by git
+# so Wi-Fi credentials are never committed.
+
+# sysname=audioboard
+# ssid=YourWiFiSSID
+# pass=YourWiFiPassword
+# ip=192.168.1.50 255.255.255.0
+# gw=192.168.1.1
+# rcpu=192.168.1.10
+# port=17010
+# registry=192.168.1.10!6675
+# audioport=6666
+# autoregaudio=1
+# autorcpu=0
+# script=/startup.sh
+# cmd=echo hello

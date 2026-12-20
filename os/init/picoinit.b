@@ -18,8 +18,6 @@ init()
 	sys->bind("/", "/", Sys->MREPL);
 	dobind("#p", "/prog", sys->MREPL);	# prog
 	dobind("#c", "/dev", sys->MREPL); 	# console
-	dobind("#i", "/dev", sys->MAFTER);	# draw (/dev/draw)
-	dobind("#S", "/dev", sys->MAFTER);	# sd card
 	dobind("#R", "/dev", sys->MAFTER);	# spi psram (/dev/psram, /dev/psramctl)
 	dobind("#A", "/dev", sys->MAFTER);	# i2s audio (/dev/audio, /dev/audioctl)
 	dobind("#R/ram", "/ram", sys->MREPL|sys->MCREATE);	# 3 MB psram ramfs
@@ -27,10 +25,10 @@ init()
 	sys->bind("#d", "/fd", Sys->MREPL);
 	sys->bind("#e", "/env", sys->MREPL|sys->MCREATE);	# environment
 
-	setsysname("ipico");			# set system name
+	setsysname("audioboard");		# set system name
 	sys->chdir("/");
 
-	sdstartup();
+	cfgstartup();
 
 	sh := load Command "/dis/tiny/sh.dis";
 	if(sh == nil){
@@ -40,27 +38,18 @@ init()
 	spawn sh->init(nil, "sh" :: nil);
 }
 
-sdstartup()
+cfgstartup()
 {
-	cfg, dev, cfgname: string;
-	devs := "/dev/sdM0/dos" :: "/dev/sdM0/data" :: nil;
-	names := "/picow.cfg" :: "/picocalc.cfg" :: nil;
-	for(dl := devs; dl != nil && cfg == nil; dl = tl dl){
-		for(nl := names; nl != nil && cfg == nil; nl = tl nl){
-			cfg = readfatfile(hd dl, hd nl);
-			if(cfg != nil){
-				dev = hd dl;
-				cfgname = hd nl;
-			}
-		}
-	}
+	cfgname := "/picow.cfg";
+	cfg := readfile(cfgname);
 
-	ssid, pass, ip, gw, rcpu, port, sname, scriptpath: string;
+	ssid, pass, ip, gw, rcpu, port, sname, scriptpath, registry, audioport: string;
 	autorcpu := 0;
+	autoregaudio := 1;
 	cmds: list of string;
 
 	if(cfg != nil){
-		sys->print("init: loaded %s from %s\n", cfgname, dev);
+		sys->print("init: loaded %s from flash\n", cfgname);
 		lines := splitlines(cfg);
 		for(; lines != nil; lines = tl lines){
 			line := trim(hd lines);
@@ -78,11 +67,18 @@ sdstartup()
 			"gw" =>		gw = v;
 			"rcpu" =>	rcpu = v;
 			"port" =>	port = v;
+			"registry" =>	registry = v;
+			"audioport" =>	audioport = v;
 			"sysname" =>	sname = v;
 			"script" =>	scriptpath = v;
 			"autorcpu" =>
 				if(v == "1" || v == "true" || v == "yes")
 					autorcpu = 1;
+			"autoregaudio" =>
+				if(v == "0" || v == "false" || v == "no")
+					autoregaudio = 0;
+				else
+					autoregaudio = 1;
 			"cmd" =>
 				if(v != "")
 					cmds = v :: cmds;
@@ -92,7 +88,7 @@ sdstartup()
 
 	# Read optional startup script BEFORE bringing up Wi-Fi/DHCP to keep peak RAM low
 	if(scriptpath != nil && scriptpath != ""){
-		script := readfatfile(dev, scriptpath);
+		script := readfile(scriptpath);
 		if(script != nil){
 			slines := splitlines(script);
 			for(; slines != nil; slines = tl slines){
@@ -110,9 +106,25 @@ sdstartup()
 		writeenv("/env/rcpu", rcpu);
 	if(port != nil && port != "")
 		writeenv("/env/rcpuport", port);
+	if(registry != nil && registry != "")
+		writeenv("/env/registry", registry);
+	if(audioport != nil && audioport != "")
+		writeenv("/env/audioport", audioport);
 
 	if(ssid != nil && ssid != "")
 		connectwifi(ssid, pass, ip, gw);
+
+	if(autoregaudio && ssid != nil && ssid != ""){
+		regmod := load Command "/dis/regaudio.dis";
+		if(regmod != nil){
+			{
+				regmod->init(nil, "regaudio" :: nil);
+			} exception {
+			* =>
+				sys->print("init: regaudio failed\n");
+			}
+		}
+	}
 
 	# Reverse cmds to preserve file order and run each via tiny sh
 	if(cmds != nil){
@@ -239,50 +251,21 @@ wifilinkup(): int
 	return contains(s, "linkup: 1");
 }
 
-fatcatproc(dev, path: string, outfd: ref Sys->FD, sync: chan of int)
+readfile(path: string): string
 {
-	sys->pctl(Sys->FORKFD, nil);
-	sys->dup(outfd.fd, 1);
-	outfd = nil;
-	nfd := sys->open("/dev/null", Sys->OWRITE);
-	if(nfd != nil){
-		sys->dup(nfd.fd, 2);
-		nfd = nil;
-	}
-	sync <-= 1;
-
-	fat := load Command "/dis/fat.dis";
-	if(fat == nil)
-		return;
-	{
-		fat->init(nil, "fat" :: "cat" :: dev :: path :: nil);
-	} exception {
-	* =>
-		;
-	}
-}
-
-readfatfile(dev, path: string): string
-{
-	p := array[2] of ref Sys->FD;
-	if(sys->pipe(p) < 0)
+	fd := sys->open(path, Sys->OREAD);
+	if(fd == nil)
 		return nil;
-	sync := chan of int;
-	spawn fatcatproc(dev, path, p[1], sync);
-	<-sync;
-	p[1] = nil;
-
 	out := "";
 	buf := array[512] of byte;
 	total := 0;
 	while(total < 4096){
-		n := sys->read(p[0], buf, len buf);
+		n := sys->read(fd, buf, len buf);
 		if(n <= 0)
 			break;
 		out += string buf[0:n];
 		total += n;
 	}
-	p[0] = nil;
 	if(len out == 0)
 		return nil;
 	return out;

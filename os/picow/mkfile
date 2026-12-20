@@ -47,6 +47,9 @@ i$CONF.uf2: i$CONF
 devaudio.$O:	devaudio.c
 	$CC $CFLAGS devaudio.c
 
+$ROOT/picow.cfg:
+	if [ -f $ROOT/picow.cfg.example ]; then cp $ROOT/picow.cfg.example $target; else : > $target; fi
+
 <../port/portmkfile
 
 
