@@ -371,7 +371,7 @@ etherreset(void)
 				ether->ea[3], ether->ea[4], ether->ea[5]);
 
 			/* Keep queue limits small to fit in RP2040 SRAM */
-			netifinit(ether, name, Ntypes, 8*1024);
+			netifinit(ether, name, Ntypes, 4*1024);
 			if(ether->oq == 0)
 				ether->oq = qopen(ether->limit, Qmsg, 0, 0);
 			if(ether->oq == 0)

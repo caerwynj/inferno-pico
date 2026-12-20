@@ -374,7 +374,9 @@ etherread4(void *a)
 		}
 		if(waserror()){
 			runlock(ifc);
-			nexterror();
+			if(strcmp(up->env->errstr, "interrupted") == 0 || strcmp(up->env->errstr, "unbind") == 0)
+				nexterror();
+			continue;
 		}
 		ifc->in++;
 		bp->rp += ifc->m->hsize;
@@ -413,7 +415,9 @@ etherread6(void *a)
 		}
 		if(waserror()){
 			runlock(ifc);
-			nexterror();
+			if(strcmp(up->env->errstr, "interrupted") == 0 || strcmp(up->env->errstr, "unbind") == 0)
+				nexterror();
+			continue;
 		}
 		ifc->in++;
 		bp->rp += ifc->m->hsize;
@@ -679,7 +683,9 @@ recvarp(Ipifc *ifc)
 		n = sizeof(Etherarp);
 		if(n < ifc->mintu)
 			n = ifc->mintu;
-		rbp = allocb(n);
+		rbp = iallocb(n);
+		if(rbp == nil)
+			break;
 		r = (Etherarp*)rbp->rp;
 		memset(r, 0, sizeof(Etherarp));
 		hnputs(r->type, ETARP);

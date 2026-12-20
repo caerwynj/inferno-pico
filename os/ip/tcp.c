@@ -10,7 +10,7 @@
 enum
 {
 #ifdef PICO_ON_DEVICE
-	QMAX		= 6*1024-1,
+	QMAX		= 4*1024-1,
 #else
 	QMAX		= 64*1024-1,
 #endif
