@@ -599,7 +599,7 @@ parsemac(uchar *to, char *from, int len)
 ulong
 iphash(uchar *sa, ushort sp, uchar *da, ushort dp)
 {
-	return (((ulong)sa[IPaddrlen-1]<<24) ^ ((ulong)sp << 16) ^ ((ulong)da[IPaddrlen-1]<<8) ^ (ulong)dp) % (ulong)Nhash;
+	return (((ulong)sa[IPaddrlen-1]<<24) ^ ((ulong)sp << 16) ^ ((ulong)da[IPaddrlen-1]<<8) ^ (ulong)dp) % (ulong)Nipht;
 }
 
 void

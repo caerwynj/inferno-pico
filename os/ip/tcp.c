@@ -1468,6 +1468,8 @@ limbo(Conv *s, uchar *source, uchar *dest, Tcp *seg, int version)
 		if(tpriv->nlimbo >= Maxlimbo && tpriv->lht[h]){
 			lp = tpriv->lht[h];
 			tpriv->lht[h] = lp->next;
+			if(l == &lp->next)
+				l = &tpriv->lht[h];
 			lp->next = nil;
 		} else {
 			lp = malloc(sizeof(*lp));
@@ -1516,8 +1518,10 @@ limborexmit(Proto *tcp)
 		for(l = &tpriv->lht[h]; *l != nil && seen < tpriv->nlimbo; ){
 			lp = *l;
 			seen++;
-			if(now - lp->lastsend < (lp->rexmits+1)*SYNACK_RXTIMER)
+			if(now - lp->lastsend < (lp->rexmits+1)*SYNACK_RXTIMER){
+				l = &lp->next;
 				continue;
+			}
 
 			/* time it out after 1 second */
 			if(++(lp->rexmits) > 5){
@@ -1528,8 +1532,10 @@ limborexmit(Proto *tcp)
 			}
 
 			/* if we're being attacked, don't bother resending SYN ACK's */
-			if(tpriv->nlimbo > 100)
+			if(tpriv->nlimbo > 100){
+				l = &lp->next;
 				continue;
+			}
 
 			if(sndsynack(tcp, lp) < 0){
 				tpriv->nlimbo--;
@@ -1633,8 +1639,10 @@ tcpincoming(Conv *s, Tcp *segp, uchar *src, uchar *dst, uchar version)
 		return nil;
 
 	new = Fsnewcall(s, src, segp->source, dst, segp->dest, version);
-	if(new == nil)
+	if(new == nil){
+		free(lp);
 		return nil;
+	}
 
 	memmove(new->ptcl, s->ptcl, sizeof(Tcpctl));
 	tcb = (Tcpctl*)new->ptcl;
