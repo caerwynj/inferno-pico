@@ -255,7 +255,11 @@ void		schedinit(void);
 long		seconds(void);
 void		(*serwrite)(char*, int);
 int		setcolor(ulong, ulong, ulong, ulong);
+#ifdef __GNUC__
+int		setlabel(Label*) __attribute__((returns_twice));
+#else
 int		setlabel(Label*);
+#endif
 void		setmalloctag(void*, ulong);
 int		setpri(int);
 void		setrealloctag(void*, ulong);

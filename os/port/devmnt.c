@@ -16,7 +16,11 @@
  * connection.
  */
 
+#ifdef PICO_ON_DEVICE
+#define MAXRPC (IOHDRSZ+2048)
+#else
 #define MAXRPC (IOHDRSZ+8192)
+#endif
 
 struct Mntrpc
 {
@@ -155,14 +159,14 @@ mntversion(Chan *c, char *version, int msize, int returnlen)
 	f.tag = NOTAG;
 	f.msize = msize;
 	f.version = v;
-	msg = malloc(8192+IOHDRSZ);
+	msg = malloc(MAXRPC);
 	if(msg == nil)
 		exhausted("version memory");
 	if(waserror()){
 		free(msg);
 		nexterror();
 	}
-	k = convS2M(&f, msg, 8192+IOHDRSZ);
+	k = convS2M(&f, msg, MAXRPC);
 	if(k == 0)
 		error("bad fversion conversion on send");
 
@@ -181,7 +185,7 @@ mntversion(Chan *c, char *version, int msize, int returnlen)
 	}
 
 	/* message sent; receive and decode reply */
-	k = devtab[c->type]->read(c, msg, 8192+IOHDRSZ, c->offset);
+	k = devtab[c->type]->read(c, msg, MAXRPC, c->offset);
 	if(k <= 0)
 		error("EOF receiving fversion reply");
 
