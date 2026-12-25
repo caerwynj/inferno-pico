@@ -5,6 +5,7 @@
 #   - ttsfs (Piper TTS)   (tcp!*!6670, Styx export of /n/tts, registered)
 #   - sttfs (Whisper STT) (tcp!*!6671, Styx export of /n/stt, registered)
 #   - llmfs (OpenRouter)  (tcp!*!6672, optional if OPENROUTER_API_KEY or orkey exists)
+#   - clawfs (agent)      (tcp!*!6673, persistent Claw daemon with SQLite/FTS5 & jobs)
 #   - rcpu service        (tcp!*!17010, auxi/rstyxd sh -i, registered)
 #   - hbmenu service      (tcp!*!17011, auxi/rstyxd hbmenu, registered)
 #
@@ -20,6 +21,8 @@
 #   --stt-port <port>   sttfs listen port (default: 6671)
 #   --llm-port <port>   llmfs listen port (default: 6672)
 #   --llm-model <id>    OpenRouter model for llmfs (optional)
+#   --claw-port <port>  clawfs listen port (default: 6673)
+#   --claw-db <path>    SQLite DB path for clawfs (default: /usr/inferno/claw.db)
 #   --rcpu-port <port>  rcpu listen port (default: 17010)
 #   --hbmenu-port <p>   hbmenu listen port (default: 17011)
 #   --reg-db <file>     Optional initial ndb/registry db file inside Inferno
@@ -37,6 +40,8 @@ TTS_PORT="${TTS_PORT:-6670}"
 STT_PORT="${STT_PORT:-6671}"
 LLM_PORT="${LLM_PORT:-6672}"
 LLM_MODEL="${LLM_MODEL:-}"
+CLAW_PORT="${CLAW_PORT:-6673}"
+CLAW_DB="${CLAW_DB:-/usr/inferno/claw.db}"
 RCPU_PORT="${RCPU_PORT:-17010}"
 HBMENU_PORT="${HBMENU_PORT:-17011}"
 EXPORT_DIR="${EXPORT_DIR:-/}"
@@ -67,6 +72,8 @@ while [ $# -gt 0 ]; do
 		--stt-port)    STT_PORT="$2"; shift 2 ;;
 		--llm-port)    LLM_PORT="$2"; shift 2 ;;
 		--llm-model)   LLM_MODEL="$2"; shift 2 ;;
+		--claw-port)   CLAW_PORT="$2"; shift 2 ;;
+		--claw-db)     CLAW_DB="$2"; shift 2 ;;
 		--rcpu-port)   RCPU_PORT="$2"; shift 2 ;;
 		--hbmenu-port) HBMENU_PORT="$2"; shift 2 ;;
 		--reg-db)      REG_DB="$2"; shift 2 ;;
@@ -121,6 +128,7 @@ echo "  fileservice: tcp!*!$FS_PORT (export $EXPORT_DIR, noauth, registered)"
 echo "  ttsfs:       tcp!*!$TTS_PORT (Piper TTS at /n/tts, registered)"
 echo "  sttfs:       tcp!*!$STT_PORT (Whisper STT at /n/stt, registered)"
 echo "  llmfs:       tcp!*!$LLM_PORT (OpenRouter at /n/llm if key present)"
+echo "  clawfs:      tcp!*!$CLAW_PORT (persistent Claw at /n/claw, db $CLAW_DB)"
 echo "  rcpu:        tcp!*!$RCPU_PORT (auxi/rstyxd sh -i, registered)"
 echo "  hbmenu:      tcp!*!$HBMENU_PORT (auxi/rstyxd hbmenu, registered)"
 
@@ -140,7 +148,7 @@ listen -A -v tcp!*!$FS_PORT {export $EXPORT_DIR &}
 echo 'tcp!$HOST_IP!$FS_PORT resource fs proto styx auth none sysname $SYSNAME export $EXPORT_DIR description ''inferno noauth fileservice'' persist 1' > /mnt/registry/new
 
 # 3. Start ttsfs (Piper TTS) and sttfs (Whisper STT), export & register them
-mkdir -p /n/tts /n/stt /n/llm
+mkdir -p /n/tts /n/stt /n/llm /n/claw
 mount -A -c {ttsfs} /n/tts
 listen -A -v tcp!*!$TTS_PORT {export /n/tts &}
 echo 'tcp!$HOST_IP!$TTS_PORT resource tts proto styx auth none sysname $SYSNAME engine piper rate 22050 chans 1 bits 16 enc pcm description ''piper text-to-speech'' persist 1' > /mnt/registry/new
@@ -149,16 +157,22 @@ mount -A -c {sttfs} /n/stt
 listen -A -v tcp!*!$STT_PORT {export /n/stt &}
 echo 'tcp!$HOST_IP!$STT_PORT resource stt proto styx auth none sysname $SYSNAME engine whisper rate 16000 chans 1 bits 16 enc pcm description ''whisper speech-to-text'' persist 1' > /mnt/registry/new
 
-# 4. Optionally start llmfs if /usr/inferno/orkey or OPENROUTER_API_KEY is available
+# 4. Optionally start llmfs and clawfs if /usr/inferno/orkey or OPENROUTER_API_KEY is available
 if {ftest -f /usr/inferno/orkey} {
 	OPENROUTER_API_KEY=\`{cat /usr/inferno/orkey}
 	llmfs -m /n/llm $LLM_MFLAG
 	listen -A -v tcp!*!$LLM_PORT {export /n/llm &}
 	echo 'tcp!$HOST_IP!$LLM_PORT resource llm proto styx auth none sysname $SYSNAME provider openrouter description ''openrouter llmfs'' persist 1' > /mnt/registry/new
+	clawfs -m /n/claw -d $CLAW_DB
+	listen -A -v tcp!*!$CLAW_PORT {export /n/claw &}
+	echo 'tcp!$HOST_IP!$CLAW_PORT resource claw proto styx auth none sysname $SYSNAME description ''persistent clawfs agent'' persist 1' > /mnt/registry/new
 } {~ \$OPENROUTER_API_KEY ?*} {
 	llmfs -m /n/llm $LLM_MFLAG
 	listen -A -v tcp!*!$LLM_PORT {export /n/llm &}
 	echo 'tcp!$HOST_IP!$LLM_PORT resource llm proto styx auth none sysname $SYSNAME provider openrouter description ''openrouter llmfs'' persist 1' > /mnt/registry/new
+	clawfs -m /n/claw -d $CLAW_DB
+	listen -A -v tcp!*!$CLAW_PORT {export /n/claw &}
+	echo 'tcp!$HOST_IP!$CLAW_PORT resource claw proto styx auth none sysname $SYSNAME description ''persistent clawfs agent'' persist 1' > /mnt/registry/new
 }
 
 # 5. Start rcpu service (unauthenticated remote shell) and register it
